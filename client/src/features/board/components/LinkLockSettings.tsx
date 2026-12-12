@@ -177,6 +177,29 @@ export function LinkLockSettings({ board, onBoardChange }: LinkLockSettingsProps
           <span className="block text-graphite">It shows how the board was built, including what was removed.</span>
         </span>
       </label>
+
+      {board.linkAccess === "edit" && (
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={board.linkEmbedDraw}
+            disabled={saving}
+            onChange={(event) =>
+              save(
+                { linkEmbedDraw: event.target.checked },
+                event.target.checked ? "Embeds of this board can draw" : "Embeds of this board only view",
+              )
+            }
+            className="mt-0.5 size-4 accent-signal"
+          />
+          <span>
+            <span className="font-medium">Visitors can draw where the board is embedded</span>
+            <span className="block text-graphite">
+              Anyone on a site that embeds it can draw, without the link. Saved versions let you undo what they do.
+            </span>
+          </span>
+        </label>
+      )}
     </div>
   );
 }

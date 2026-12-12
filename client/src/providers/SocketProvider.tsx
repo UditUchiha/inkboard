@@ -31,12 +31,14 @@ export type AppSocket = Socket<ServerEvents, ClientEvents>;
 const SocketContext = createContext<AppSocket | null>(null);
 
 // One connection per login, shared by every board and kept while signed in (it carries notifications too); signed-out
-// visitors only connect on a board page. `auth` is a function so a reconnect sends their latest name.
+// visitors only connect on a board page or an embed. `auth` is a function so a reconnect sends their latest name.
 type SocketProviderProps = { children: ReactNode };
 
 export function SocketProvider({ children }: SocketProviderProps) {
   const { token, logout } = useAuth();
-  const onBoardPage = Boolean(useMatch("/board/:boardId"));
+  const onBoard = Boolean(useMatch("/board/:boardId"));
+  const onEmbed = Boolean(useMatch("/embed/:boardId"));
+  const onBoardPage = onBoard || onEmbed;
   // Signed in, this stays true on every page: going into or out of a board must not
   // reconnect, or notifications sent in between are lost.
   const needsSocket = Boolean(token) || onBoardPage;

@@ -1,4 +1,4 @@
-import { FileQuestion, KeyRound, Lock, Maximize, TimerOff } from "lucide-react";
+import { FileQuestion, Hand, KeyRound, Lock, Maximize, Pencil, TimerOff } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router";
 import { buttonClass, IconButton } from "../components/Button";
@@ -11,13 +11,13 @@ import { createEditorStore } from "../features/board/lib/sync/editorStore";
 import { getSceneBounds } from "../features/board/lib/elements/elements";
 import { fitViewport } from "../features/board/lib/elements/geometry";
 import type { Size, Viewport } from "../features/board/lib/elements/geometry";
-import { useBoardSync } from "../features/board/hooks/useBoardSync";
+import { drawsOnBoard, useBoardSync } from "../features/board/hooks/useBoardSync";
 import { getGuest } from "../lib/guest";
 
 const NOOP = () => {};
 
-// Embedded in an <iframe> on another site: live to look at, pan and zoom, never edited and without showing who's on the
-// board (the server enforces both, see `embed` in JoinPayload). Only boards with a shared link open, as a frame doesn't
+// Embedded in an <iframe> on another site: live to look at, pan and zoom, without showing who's on the board, and edited
+// only with a pen, when the owner lets embeds of an edit link draw (the server enforces all of it, see roleFor). Only boards with a shared link open, as a frame doesn't
 // share the app's sign-in.
 export default function EmbedPage() {
   const { boardId } = useParams<{ boardId: string }>();
@@ -31,6 +31,9 @@ function EmbeddedBoard({ boardId }: { boardId: string }) {
   const [size, setSize] = useState<Size>({ width: 0, height: 0 });
   const boardUrl = `${window.location.origin}/board/${boardId}`;
   const ready = sync.phase.name === "ready";
+  const [mode, setMode] = useState<"pen" | "hand">("pen");
+  // the server says whether this embed may draw, and says again if the owner changes it
+  const tool = drawsOnBoard(sync.role) ? mode : "hand";
 
   const fit = useCallback(() => {
     const bounds = getSceneBounds(store.getElements());
@@ -88,7 +91,7 @@ function EmbeddedBoard({ boardId }: { boardId: string }) {
     <div className="fixed inset-0 overflow-hidden select-none">
       <BoardCanvas
         store={store}
-        tool="hand"
+        tool={tool}
         style={DEFAULT_STYLE}
         viewport={viewport}
         onViewportChange={setViewport}
@@ -99,6 +102,26 @@ function EmbeddedBoard({ boardId }: { boardId: string }) {
         onCursorMove={NOOP}
         onSizeChange={setSize}
       />
+      {drawsOnBoard(sync.role) && (
+        <div className="floating-panel absolute bottom-2 left-2 flex gap-1 rounded-xl p-1">
+          <IconButton
+            label="Draw"
+            icon={Pencil}
+            active={mode === "pen"}
+            aria-pressed={mode === "pen"}
+            onClick={() => setMode("pen")}
+            size="sm"
+          />
+          <IconButton
+            label="Move around"
+            icon={Hand}
+            active={mode === "hand"}
+            aria-pressed={mode === "hand"}
+            onClick={() => setMode("hand")}
+            size="sm"
+          />
+        </div>
+      )}
       <div className="absolute right-2 bottom-2 flex items-center gap-1">
         <div className="floating-panel rounded-xl p-1">
           <IconButton label="Fit drawing to screen" icon={Maximize} onClick={fit} size="sm" />

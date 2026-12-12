@@ -48,7 +48,7 @@ async function joinBoard(socket: RealtimeSocket, payload: Untrusted<JoinPayload>
     // before the socket is on the board: changes aren't queued behind a join, so one sent meanwhile is checked against
     // this role
     socket.data.embed = payload?.embed === true;
-    socket.data.boardRole = roleFor(socket, roleOf(board, userId, pass));
+    socket.data.boardRole = roleFor(socket, roleOf(board, userId, pass), board);
     socket.data.role = effectiveRole(socket, getSession(boardId));
     socket.data.pass = pass;
     // older browsers merge by older rules (see prepareOperation)
@@ -57,9 +57,10 @@ async function joinBoard(socket: RealtimeSocket, payload: Untrusted<JoinPayload>
     const session = await enterBoard(socket, boardId, requestedId);
     socket.data.role = effectiveRole(socket, session); // the board may have been opened just now, in private mode
     // many edit-link visitors may mean the link spread further than meant, so the owner is told (not in classroom mode,
-    // where the link goes to a whole class)
+    // where the link goes to a whole class, nor for embeds, which the owner put on another site for anyone)
     if (
       socket.data.boardRole === "contributor" &&
+      !socket.data.embed &&
       !session.classroom?.on &&
       noteVisitor(watchOf(session), personOf(socket).userId)
     ) {

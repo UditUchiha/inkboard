@@ -30,7 +30,7 @@ export async function syncAccess(board: BoardDetails) {
   let dropped = false;
   for (const socket of socketsIn(board.id)) {
     const userId = socket.data.user?.id ?? null;
-    const role = roleFor(socket, roleOf(board, userId, socket.data.pass));
+    const role = roleFor(socket, roleOf(board, userId, socket.data.pass), board);
     if (!role) {
       // names the link's password or expiry, so the person can give the password or knows why
       const locked = (board.linkAccess !== "restricted" && linkLock(board, userId, socket.data.pass)) || undefined;

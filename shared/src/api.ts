@@ -86,6 +86,8 @@ export interface BoardMeta {
   linkExpiresAt: Date | null;
   /** Whether people who open the board by its link can watch its replay (members always can). */
   linkReplay: boolean;
+  /** Whether embeds on other sites may draw, on an edit link (otherwise an embed only views). */
+  linkEmbedDraw: boolean;
   createdAt: Date;
   updatedAt: Date;
 }

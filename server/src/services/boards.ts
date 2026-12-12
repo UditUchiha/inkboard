@@ -33,9 +33,10 @@ interface Access {
   linkKey?: string | null;
   linkUnlocked?: readonly Ref[];
   linkExpiresAt?: Date | null;
+  linkEmbedDraw?: boolean | null;
 }
 
-export const ACCESS_FIELDS = "owner collaborators linkAccess linkKey linkUnlocked linkExpiresAt";
+export const ACCESS_FIELDS = "owner collaborators linkAccess linkKey linkUnlocked linkExpiresAt linkEmbedDraw";
 
 export type Person = Pick<UserDoc, "_id" | "name" | "color" | "avatarUrl">;
 
@@ -52,6 +53,7 @@ interface BoardMeta extends Access {
   owner: Member;
   collaborators: (Member | null)[];
   linkReplay?: boolean | null;
+  linkEmbedDraw?: boolean | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -298,6 +300,7 @@ export function serializeMeta(board: BoardMeta, { redact = false }: { redact?: b
     linkPassword: Boolean(board.linkKey),
     linkExpiresAt: board.linkExpiresAt ?? null,
     linkReplay: board.linkReplay ?? false,
+    linkEmbedDraw: board.linkEmbedDraw ?? false,
     createdAt: board.createdAt,
     updatedAt: board.updatedAt,
   };
