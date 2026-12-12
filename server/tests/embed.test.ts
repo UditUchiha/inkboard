@@ -40,5 +40,27 @@ describe("an embedded board", () => {
     await roundTrip(embed);
     assert.equal(embed.of("board:role").length, 0);
   });
+
+  it("draws when the owner lets embeds of an edit link draw, and only views again when that's turned off", async () => {
+    const owner = await app.signUp("Owner");
+    const boardId = await app.createBoard(owner);
+    const setLink = (body: object) =>
+      app.request(`/boards/${boardId}/link-access`, { method: "PATCH", user: owner, body });
+
+    await setLink({ linkAccess: "view", linkEmbedDraw: true }); // a view link stays a view link
+    const viewing = await app.connect(null);
+    assert.equal((await joinAsEmbed(viewing, boardId)).board.role, "viewer");
+
+    await setLink({ linkAccess: "edit" });
+    const embed = await app.connect(null);
+    const joined = await joinAsEmbed(embed, boardId);
+    assert.equal(joined.board.role, "contributor");
+    assert.equal(joined.board.linkEmbedDraw, true);
+    assert.deepEqual(await embed.op(boardId, upsert(rect("a-mark"))), { ok: true });
+
+    await setLink({ linkEmbedDraw: false });
+    await eventually(() => embed.last("board:role")?.role === "viewer", { message: "the embed goes back to viewing" });
+    assert.equal((await embed.op(boardId, upsert(rect("later")))).readOnly, true);
+  });
 });
 // That an embed's page can be framed by other sites is checked with the built app (auth-security.test.ts).

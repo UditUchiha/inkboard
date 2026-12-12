@@ -142,6 +142,7 @@ export function useScratchBoard() {
       linkPassword: false,
       linkExpiresAt: null,
       linkReplay: false,
+      linkEmbedDraw: false,
       createdAt: CREATED_AT,
       updatedAt: CREATED_AT,
     };

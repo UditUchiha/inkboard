@@ -14,9 +14,12 @@ import { io, personOf, socketsIn } from "./hub.ts";
 // Roles under embeds, private mode and classroom mode, and the events that run voting, the timer, private mode and
 // classroom mode.
 
-// an embed only views, even on an edit link
-export const roleFor = (socket: Pick<RealtimeSocket, "data">, role: Role | null): Role | null =>
-  role && socket.data.embed ? "viewer" : role;
+// an embed only views, even on an edit link, unless the owner lets embeds draw: then an edit link draws there too
+export const roleFor = (
+  socket: Pick<RealtimeSocket, "data">,
+  role: Role | null,
+  board: { linkEmbedDraw?: boolean | null },
+): Role | null => (role && socket.data.embed && !(role === "contributor" && board.linkEmbedDraw) ? "viewer" : role);
 
 // Private mode: everyone who could edit, bar whoever turned it on, suggests instead, and their suggestions go only to
 // themselves until it's turned off.

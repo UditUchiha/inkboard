@@ -221,7 +221,13 @@ function readLinkExpiry(value: unknown) {
 // A new password, or none, ends every pass given for the old one, so people opening by the link are asked again;
 // invited people never are.
 export async function setLinkAccess(
-  req: BoardRequest<{ linkAccess?: unknown; password?: unknown; expiresAt?: unknown; linkReplay?: unknown }>,
+  req: BoardRequest<{
+    linkAccess?: unknown;
+    password?: unknown;
+    expiresAt?: unknown;
+    linkReplay?: unknown;
+    linkEmbedDraw?: unknown;
+  }>,
   res: Response,
 ) {
   const board = await findBoardForMember(req.params.boardId, req.userId);
@@ -244,6 +250,7 @@ export async function setLinkAccess(
   }
   if ("expiresAt" in body) board.linkExpiresAt = readLinkExpiry(body.expiresAt);
   if ("linkReplay" in body) board.linkReplay = body.linkReplay === true;
+  if ("linkEmbedDraw" in body) board.linkEmbedDraw = body.linkEmbedDraw === true;
   // sharing isn't editing, so it doesn't move the board up the dashboard
   await board.save({ timestamps: false });
 

@@ -168,8 +168,10 @@ export const api = {
   forgetBoard: (id: string) => request<void>(`/boards/${id}/state`, { method: "DELETE" }),
   setLinkAccess: (id: string, linkAccess: LinkAccess) =>
     request<Wire<shared.BoardMetaReply>>(`/boards/${id}/link-access`, { method: "PATCH", body: { linkAccess } }),
-  setLinkLock: (id: string, lock: { password?: string | null; expiresAt?: string | null; linkReplay?: boolean }) =>
-    request<Wire<shared.BoardMetaReply>>(`/boards/${id}/link-access`, { method: "PATCH", body: lock }),
+  setLinkLock: (
+    id: string,
+    lock: { password?: string | null; expiresAt?: string | null; linkReplay?: boolean; linkEmbedDraw?: boolean },
+  ) => request<Wire<shared.BoardMetaReply>>(`/boards/${id}/link-access`, { method: "PATCH", body: lock }),
   // Gives the password a board's link asks for; answers with the pass that opens it (see lib/linkPasses.ts).
   unlockBoard: (id: string, password: string) =>
     request<shared.LinkPassReply>(`/boards/${id}/unlock`, { method: "POST", body: { password } }),

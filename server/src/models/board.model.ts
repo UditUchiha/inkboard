@@ -21,6 +21,8 @@ const boardSchema = new mongoose.Schema(
     linkExpiresAt: { type: Date, default: null },
     // members always can; replay shows what was drawn and later removed, so it's off until the owner turns it on
     linkReplay: { type: Boolean, default: false },
+    // on an edit link, embeds on other sites may draw too; off, every embed only views (see roleFor)
+    linkEmbedDraw: { type: Boolean, default: false },
     elements: { type: [Mixed], default: [] },
     // { id, version, versionNonce, at }; only needed when the board is opened for editing (see realtime/sessions.ts)
     removed: { type: [Mixed], default: [], select: false },
