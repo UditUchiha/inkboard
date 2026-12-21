@@ -38,6 +38,7 @@ export type Piece = { seq: number; op: Effect; group?: { id: string; index: numb
 
 export type AckReply = {
   ok?: boolean;
+  pendingRevision?: number;
   reason?: string;
   cleaned?: BoardElement[];
   // Ids of new elements it refused because the board is full (or, with `outside`, outside a student's frame).
@@ -75,6 +76,7 @@ type Batch = {
 };
 
 type Inflight = { op: Effect; rest: Effect[]; batch: Batch };
+type AwaitingSave = { change: PendingChange; seq: number; revision: number };
 
 // A text typed over a queued `earlier` was typed against what the server still has (see text-merge.ts).
 function sinceUnsent(element: BoardElement, earlier: PendingChange | undefined): BoardElement {
@@ -112,14 +114,20 @@ export function createOutbox({ onChange = () => {}, random = Math.random }: Outb
   const pending = new Map<string, PendingChange>(); // id -> element | { removal }, not sent yet
   const lastSent = new Map<string, number>(); // id -> sequence number of the last piece that included it
   const inflight = new Map<number, Inflight>(); // sequence number -> { op, rest, batch }: sent, no reply yet
+  const awaitingSave = new Map<string, AwaitingSave>();
+  let savedThrough = 0;
+  let recoveryChanged = () => {};
   let sequence = 0;
   let sending: Batch | null = null; // the batch of the change going out in pieces, until its last piece is answered
   let board: string | null = null;
   let longest = 0; // the most points in a stroke queued since the last take
   let limited = 0; // how many replies in a row were "rate" (see MAX_RATE_DELAY_MS)
 
-  const busy = () => pending.size > 0 || inflight.size > 0;
-  const changed = () => onChange(busy());
+  const busy = () => pending.size > 0 || inflight.size > 0 || awaitingSave.size > 0;
+  const changed = () => {
+    onChange(busy());
+    recoveryChanged();
+  };
 
   function start(op: Effect, rest: Effect[], batch: Batch): Piece {
     const seq = ++sequence;
@@ -188,12 +196,37 @@ export function createOutbox({ onChange = () => {}, random = Math.random }: Outb
     return again;
   }
 
-  function reset() {
+  function rememberAccepted(batch: Batch, response: AckReply) {
+    const revision = response.pendingRevision ?? 0;
+    if (revision <= savedThrough) return;
+    const cleaned = new Map(response.cleaned?.map((element) => [element.id, element]));
+    const dropped = new Set(response.dropped);
+    const restored = new Set(response.restored?.map((element) => element.id));
+    const remember = (id: string, change: PendingChange, seq: number) => {
+      if ((awaitingSave.get(id)?.seq ?? 0) < seq) awaitingSave.set(id, { change, seq, revision });
+    };
+    for (const { op, seq } of batch.sent) {
+      for (const element of op.upsert) {
+        if (!dropped.has(element.id)) remember(element.id, blind(cleaned.get(element.id) ?? element), seq);
+      }
+      for (const removal of op.remove) {
+        if (!restored.has(removal.id)) remember(removal.id, { removal }, seq);
+      }
+    }
+  }
+
+  function reset(keepAccepted = false) {
     longest = 0;
     limited = 0;
     sending = null;
     pending.clear();
     lastSent.clear();
+    if (keepAccepted) {
+      for (const [id, { seq }] of awaitingSave) lastSent.set(id, seq);
+    } else {
+      awaitingSave.clear();
+      savedThrough = 0;
+    }
     inflight.clear();
     changed();
   }
@@ -247,6 +280,7 @@ export function createOutbox({ onChange = () => {}, random = Math.random }: Outb
       if (!error && response?.ok) {
         limited = 0;
         batch.sent.push({ op: entry.op, seq });
+        rememberAccepted(batch, response);
         result = {
           kind: "ok",
           cleaned: response.cleaned ?? [],
@@ -287,9 +321,53 @@ export function createOutbox({ onChange = () => {}, random = Math.random }: Outb
 
     requeueSent() {
       for (const [seq, entry] of inflight) requeue(entry, seq, true);
+      for (const [id, { change, seq }] of awaitingSave) {
+        if (lastSent.get(id) === seq && !pending.has(id)) pending.set(id, change);
+      }
       inflight.clear();
+      awaitingSave.clear();
+      savedThrough = 0;
       sending = null;
       changed();
+    },
+
+    saved(revision: number) {
+      savedThrough = Math.max(savedThrough, revision);
+      const size = awaitingSave.size;
+      for (const [id, entry] of awaitingSave) {
+        if (entry.revision <= savedThrough) awaitingSave.delete(id);
+      }
+      if (awaitingSave.size < size) changed();
+    },
+
+    watchRecovery(listener: () => void) {
+      recoveryChanged = listener;
+      return () => {
+        recoveryChanged = () => {};
+      };
+    },
+
+    recoverable(): Effect {
+      const queued = new Map<string, PendingChange>();
+      for (const [id, { change }] of awaitingSave) queued.set(id, change);
+      const include = ({ upsert, remove }: Effect) => {
+        for (const element of upsert) queued.set(element.id, blind(element));
+        for (const removal of remove) queued.set(removal.id, { removal });
+      };
+      const pieces = new Map<number, Effect>();
+      for (const [seq, { op, batch }] of inflight) {
+        for (const sent of batch.sent) pieces.set(sent.seq, sent.op);
+        pieces.set(seq, op);
+      }
+      for (const [seq, op] of [...pieces].sort(([a], [b]) => a - b)) {
+        include({
+          upsert: op.upsert.filter(({ id }) => lastSent.get(id) === seq),
+          remove: op.remove.filter(({ id }) => lastSent.get(id) === seq),
+        });
+      }
+      for (const { rest } of inflight.values()) for (const op of rest) include(op);
+      for (const [id, change] of pending) queued.set(id, change);
+      return toOperation(queued);
     },
 
     // Typed-here text the server hasn't answered: others' changes don't replace it here; the server's answer merges

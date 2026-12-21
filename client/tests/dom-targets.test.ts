@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isOverlayKey, isPressable, isTypingTarget } from "../src/features/board/lib/domTargets.ts";
+import { isNativePress, isOverlayKey, isPressable, isTypingTarget } from "../src/features/board/lib/domTargets.ts";
 
 // There's no DOM here: just enough of one for the selectors domTargets uses (tags, [attr], [attr='value']).
 function matches(element: FakeElement, selector: string) {
@@ -57,6 +57,14 @@ describe("typing targets", () => {
 });
 
 describe("pressable targets (Space and Enter are theirs)", () => {
+  it("leaves Space and Enter on a tool button to the browser", () => {
+    const button = el("span", {}, el("button"));
+    assert.equal(isNativePress({ key: " ", target: button }), true);
+    assert.equal(isNativePress({ key: "Enter", target: button }), true);
+    assert.equal(isNativePress({ key: "p", target: button }), false);
+    assert.equal(isNativePress({ key: " ", target: el("canvas") }), false);
+  });
+
   it("include a focused color picker, so Space opens it instead of arming pan mode", () => {
     assert.equal(isPressable(el("input", { type: "color" })), true);
   });

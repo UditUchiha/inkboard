@@ -28,12 +28,15 @@ MongoDB Atlas.
       spam. _Do:_ buy a domain, authenticate it in Brevo (SPF, DKIM and DMARC records), set `EMAIL_FROM` to an address
       on it, and point `APP_URL` at the domain if the app moves there. _Check:_ a password reset email arrives in an
       inbox, not spam, with Brevo's checks green.
-- [ ] **More than one server.** Each open board lives in one server process's memory (its session, merge state,
-      timer, voting, private and classroom mode), so a second instance would split a board between people. One
-      instance is fine at today's traffic. _When:_ one instance can't keep up. _Do (code first):_ either route every
-      board to one instance (sticky by board id) or move sessions out of process (the Socket.IO Redis adapter plus a
-      shared store for open boards); then raise the instance count. _Check:_ two people on different instances see
-      each other's changes.
+- [ ] **Measure headroom before increasing capacity.** Compare the 95th percentile of edit acknowledgement, save
+      confirmation, and cold dashboard response times while several users draw on small and large boards. Record
+      event-loop delay and heap usage alongside those timings. Use the measurements to prioritize reducing snapshot
+      writes or paginating dashboard metadata.
+- [ ] **More than one server.** Each open board lives in one process's memory, including its merge state, timers,
+      voting, and classroom mode. _When:_ one instance can't keep up after measuring and reducing the bottleneck.
+      _Do (code first):_ give each board a single authoritative writer and route its socket and HTTP writes through
+      that owner. Define how ownership transfers when a process stops and how stale owners are prevented from writing.
+      _Check:_ clients on different instances converge on the same drawing after the owner goes away.
 
 ## Keys the people using it bring
 

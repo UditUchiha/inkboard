@@ -14,7 +14,7 @@ register("./jsx-hooks.js", import.meta.url);
 const { api } = await import("../src/lib/api.ts");
 const { AuthContext, AuthProvider, useAuth } = await import("../src/providers/AuthProvider.tsx");
 const { default: OAuthCallbackPage } = await import("../src/pages/OAuthCallbackPage.tsx");
-const { VerifyEmailPage } = await import("../src/pages/AuthPages.tsx");
+const { RegisterPage, VerifyEmailPage } = await import("../src/pages/AuthPages.tsx");
 
 const TOKEN_KEY = "inkboard.token";
 const realFetch = globalThis.fetch;
@@ -107,6 +107,35 @@ describe("the Google and GitHub sign-in callback (M7)", () => {
 
   it("shows that it's signing in while the code is traded for a login", () => {
     assert.match(renderCallback(), /Signing you in/);
+  });
+});
+
+describe("saving a guest drawing", () => {
+  function render(search = "") {
+    const value = { status: "anonymous", register: () => Promise.resolve() } as unknown as AuthValue;
+    return renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        { initialEntries: ["/register" + search] },
+        createElement(AuthContext.Provider, { value }, createElement(RegisterPage)),
+      ),
+    );
+  }
+
+  it("offers a way back to the drawing while the guest decides whether to sign up", () => {
+    const html = render("?next=%2Fdraw");
+    assert.match(html, /Save your board/);
+    assert.match(html, /href="\/draw"[^>]*>.*Back to drawing/);
+    assert.match(html, /href="\/login\?next=%2Fdraw"/);
+    assert.doesNotMatch(render(), /Back to drawing/);
+  });
+
+  it("goes back to the same example from account creation", () => {
+    const next = encodeURIComponent("/draw?example=review");
+    const html = render(`?next=${next}`);
+    assert.match(html, /Save your board/);
+    assert.match(html, /href="\/draw\?example=review"[^>]*>.*Back to drawing/);
+    assert.ok(html.includes(`href="/login?next=${next}"`));
   });
 });
 

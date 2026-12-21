@@ -20,6 +20,9 @@ const PRESSABLE = [
 export const isPressable = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement && Boolean(target.closest(PRESSABLE));
 
+export const isNativePress = (event: Pick<KeyboardEvent, "key" | "target">): boolean =>
+  (event.key === "Enter" || event.key === " ") && isPressable(event.target);
+
 // Keys belong to a menu or modal dialog wherever focus is, or a popover (a comment) when focus is inside it: focus back
 // on the board
 // returns the shortcuts, and the popover handles its own Escape.

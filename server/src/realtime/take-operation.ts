@@ -41,17 +41,19 @@ interface Sender {
   whole?: boolean;
   broadcast: (message: OpMessage) => void;
   present: () => boolean;
+  confirmSaved?: boolean;
   // told how many elements were removed, and the board before, for senders who came through the link
   removed?: (count: number, before: Element[]) => void;
 }
 
-function socketSender(socket: RealtimeSocket): Sender {
+function socketSender(socket: RealtimeSocket, confirmSaved: boolean): Sender {
   const boardId = socket.data.boardId!;
   return {
     boardId,
     legacy: socket.data.legacy,
     broadcast: (message) => socket.to(boardId).emit("board:op", message),
     present: () => socket.data.boardId === boardId,
+    confirmSaved,
     zone: (() => {
       const session = getSession(boardId);
       return session && zoneIn(session, personOf(socket).userId, socket.data.boardRole);
@@ -146,6 +148,7 @@ function takeOperation(
   const restored = (outside?.remove ?? []).flatMap((id) => session.index.get(id) ?? []);
   reply({
     ok: true,
+    ...(sender.confirmSaved && session.revision > session.savedRevision && { pendingRevision: session.revision }),
     ...(cleaned.length > 0 ? { cleaned } : {}),
     ...(dropped.size > 0 ? { dropped: [...dropped] } : {}),
     ...(restored.length > 0 ? { restored } : {}),
@@ -197,6 +200,6 @@ export function registerOperations(socket: RealtimeSocket, limits: SocketLimits)
       if (!piece.op) return reply({ ok: true });
       operation = piece.op;
     }
-    takeOperation(socketSender(socket), session, operation, reply, true);
+    takeOperation(socketSender(socket, payload!.confirmSaved === true), session, operation, reply, true);
   });
 }

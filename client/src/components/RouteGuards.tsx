@@ -10,12 +10,12 @@ type FullPageMessageProps = { icon?: LucideIcon; title: ReactNode; children?: Re
 
 export function FullPageMessage({ icon: Icon, title, children, action }: FullPageMessageProps) {
   return (
-    <main className="graph-paper grid min-h-dvh place-items-center px-4">
+    <main className="dot-paper grid min-h-dvh place-items-center px-4 py-8">
       <div className="max-w-md text-center">
-        {Icon && <Icon className="mx-auto size-8 text-graphite" strokeWidth={1.5} aria-hidden />}
+        {Icon && <Icon className="mx-auto size-8 text-signal" strokeWidth={1.5} aria-hidden />}
         <h1 className="mt-4 text-2xl font-bold tracking-tight">{title}</h1>
         {children && <div className="mt-2 text-graphite">{children}</div>}
-        {action && <div className="mt-6 flex justify-center gap-2">{action}</div>}
+        {action && <div className="mt-6 flex flex-wrap justify-center gap-2">{action}</div>}
       </div>
     </main>
   );
@@ -23,7 +23,7 @@ export function FullPageMessage({ icon: Icon, title, children, action }: FullPag
 
 export function FullPageLoader({ label = "Loading" }: { label?: string }) {
   return (
-    <div className="graph-paper grid min-h-dvh place-items-center" role="status">
+    <div className="dot-paper grid min-h-dvh place-items-center" role="status">
       <div className="flex items-center gap-2 text-graphite">
         <LoaderCircle className="size-5 animate-spin" aria-hidden />
         <span>{label}…</span>

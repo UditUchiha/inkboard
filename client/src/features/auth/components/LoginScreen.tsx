@@ -39,14 +39,16 @@ export function LoginScreen({ next, errorCode, provider }: LoginScreenProps) {
     }
   }
 
+  const drawingPath = savingDrawing(next) ? next : undefined;
   let subtitle = "Pick up where you left off.";
   if (next?.startsWith("/board/")) subtitle = "Log in to open the board you were sent.";
-  if (savingDrawing(next)) subtitle = "Log in and your drawing is saved to your boards.";
+  if (drawingPath) subtitle = "Log in and your drawing is saved to your boards.";
 
   return (
     <AuthLayout
       title="Log in"
       subtitle={subtitle}
+      drawingPath={drawingPath}
       footer={
         <>
           New to {APP_NAME}?{" "}

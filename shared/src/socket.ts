@@ -28,6 +28,7 @@ export interface OpPayload {
   boardId: string;
   op: Effect;
   group?: PieceGroup;
+  confirmSaved?: true;
 }
 
 export interface ImagePayload {
@@ -128,7 +129,15 @@ export interface OpRefusal {
 // refused. In classroom mode what a student changed outside their frame is left out (`outside`): those changes come
 // back in `cleaned`, new elements in `dropped`, removed ones in `restored`, as the board has them.
 export type OpReply =
-  { ok: true; cleaned?: Element[]; dropped?: string[]; restored?: Element[]; outside?: true } | OpRefusal;
+  | {
+      ok: true;
+      pendingRevision?: number;
+      cleaned?: Element[];
+      dropped?: string[];
+      restored?: Element[];
+      outside?: true;
+    }
+  | OpRefusal;
 
 export interface ReplayStep {
   at: number;
@@ -177,6 +186,10 @@ export interface RevokedMessage extends BoardMessage {
 
 export interface OpMessage extends BoardMessage {
   op: Effect;
+}
+
+export interface SavedMessage extends BoardMessage {
+  revision: number;
 }
 
 export interface ResetMessage extends BoardMessage {
@@ -288,6 +301,7 @@ export interface ClientToServerEvents {
 
 export interface ServerToClientEvents {
   "board:op": (message: OpMessage) => void;
+  "board:saved": (message: SavedMessage) => void;
   "board:meta": (meta: BoardMeta) => void;
   "board:reset": (message: ResetMessage) => void;
   "board:revoked": (message: RevokedMessage) => void;

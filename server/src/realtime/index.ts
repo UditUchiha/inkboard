@@ -1,6 +1,6 @@
 import type { Server as HttpServer } from "node:http";
 import { createLimiter, LIMITS } from "./rate-limit.ts";
-import { flushAllSessions } from "./sessions.ts";
+import { flushAllSessions, setSaveNotifier } from "./sessions.ts";
 import type { RealtimeSocket, SocketLimits } from "./types.ts";
 import { createHub, io } from "./hub.ts";
 import { addressOf, authenticate } from "./identity.ts";
@@ -15,6 +15,7 @@ import { registerJoinLeave } from "./join-leave.ts";
 
 export function attachRealtime(httpServer: HttpServer) {
   const server = createHub(httpServer);
+  setSaveNotifier((message) => server.to(message.boardId).emit("board:saved", message));
   server.use(authenticate);
   server.on("connection", handleConnection);
   return server;

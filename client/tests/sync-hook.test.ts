@@ -74,6 +74,19 @@ const { render, unmount } = (await import("react")) as unknown as {
 const { useBoardSync } = await import("../src/features/board/hooks/useBoardSync.ts");
 const { createBoardStore } = await import("../src/features/board/lib/sync/store.ts");
 
+const session = new Map<string, string>();
+Object.defineProperties(globalThis, {
+  window: { value: new EventTarget() },
+  document: { value: new EventTarget() },
+  sessionStorage: {
+    value: {
+      getItem: (key: string) => session.get(key) ?? null,
+      setItem: (key: string, value: string) => session.set(key, value),
+      removeItem: (key: string) => session.delete(key),
+    },
+  },
+});
+
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const rect = (id: string): ShapeElement =>
   ({ id, type: "rectangle", x1: 0, y1: 0, x2: 10, y2: 10, stroke: "#000000", fill: null }) as unknown as ShapeElement;
@@ -122,7 +135,8 @@ function fakeSocket() {
 }
 
 /** The hook on board "b1" (or `boardId`, which the server names `canonical`), joined. */
-function open(boardId = "b1", canonical = boardId) {
+function open(boardId = "b1", canonical = boardId, reload = false) {
+  if (!reload) session.clear();
   globalThis.__react.slots = [];
   globalThis.__toasts = [];
   const socket = fakeSocket();
@@ -136,6 +150,24 @@ function open(boardId = "b1", canonical = boardId) {
 }
 
 describe("useBoardSync", () => {
+  it("restores edits accepted since the last save when the tab reloads", async () => {
+    const first = open();
+    first.store.apply({ upsert: [rect("pending")] });
+    await wait(60);
+    first.socket.of("board:op")[0]!.ack!(null, { ok: true, pendingRevision: 2 });
+    unmount();
+
+    const next = open("b1", "b1", true);
+    assert.deepEqual(
+      next.store.getElements().map(({ id }) => id),
+      ["pending"],
+    );
+    next.socket.of("board:op")[0]!.ack!(null, { ok: true, pendingRevision: 3 });
+    next.socket.fire("board:saved", { boardId: "b1", revision: 3 });
+    unmount();
+    assert.equal(session.size, 0);
+  });
+
   it("sends the rest of a change in pieces, and what's queued, before leaving the board", async () => {
     const { socket, store } = open();
     store.apply({ upsert: [big("a"), big("b"), big("c")] });

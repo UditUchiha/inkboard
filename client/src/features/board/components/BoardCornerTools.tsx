@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import { EyeOff, GraduationCap, Keyboard } from "lucide-react";
 import { IconButton } from "../../../components/Button";
 import type { Role } from "../../../lib/api";
@@ -29,39 +30,41 @@ export function BoardCornerTools({
   onStartClassroom,
   onShortcuts,
 }: BoardCornerToolsProps) {
+  const canRun = !local && drawsOnBoard(role);
+  const canManage = !local && isMember;
+  const showTimer = canRun && !sync.timer;
+  const showVoting = canRun && !sync.voting;
+  const showClassroom = canManage && !classroomOn;
+  const showPrivate = canManage && !sync.privateMode;
+  const hasSessionTools = showTimer || showVoting || showClassroom || showPrivate;
+
   return (
-    <div className="absolute right-3 bottom-[7.5rem] flex items-center gap-2 sm:bottom-[4.25rem] md:bottom-3">
+    <div className="absolute right-3 bottom-[7.5rem] flex items-center gap-1 sm:gap-2 md:bottom-3">
       <SyncStatus online={sync.online} saving={sync.saving} readOnly={readOnly} local={local} unsaved={sync.unsaved} />
-      {!local && drawsOnBoard(role) && !sync.timer && (
-        <div className="floating-panel rounded-xl p-1">
-          <StartTimer onStart={(seconds) => sync.controlTimer({ action: "start", seconds })} />
-        </div>
-      )}
-      {!local && drawsOnBoard(role) && !sync.voting && (
-        <div className="floating-panel rounded-xl p-1">
-          <StartVoting onStart={(votes) => sync.vote({ action: "start", votes })} />
-        </div>
-      )}
-      {!local && isMember && !classroomOn && (
-        <div className="floating-panel rounded-xl p-1">
+      <div className={clsx("floating-panel flex items-center rounded-xl p-1", !hasSessionTools && "max-md:hidden")}>
+        {hasSessionTools && (
+          <span className="hidden px-2 text-xs font-semibold text-graphite @min-[60rem]/editor:inline">
+            Session tools
+          </span>
+        )}
+        {showTimer && <StartTimer onStart={(seconds) => sync.controlTimer({ action: "start", seconds })} />}
+        {showVoting && <StartVoting onStart={(votes) => sync.vote({ action: "start", votes })} />}
+        {showClassroom && (
           <IconButton
             label="Classroom mode: each student draws only in a frame they claim"
             icon={GraduationCap}
             onClick={onStartClassroom}
           />
-        </div>
-      )}
-      {!local && isMember && !sync.privateMode && (
-        <div className="floating-panel rounded-xl p-1">
+        )}
+        {showPrivate && (
           <IconButton
             label="Private mode: hide what everyone adds until you reveal it"
             icon={EyeOff}
             onClick={() => sync.setPrivate(true)}
           />
-        </div>
-      )}
-      <div className="floating-panel rounded-xl p-1 max-md:hidden">
-        <IconButton label="Keyboard shortcuts" icon={Keyboard} onClick={onShortcuts} />
+        )}
+        {hasSessionTools && <span className="mx-1 h-6 w-px bg-rule max-md:hidden" aria-hidden />}
+        <IconButton label="Keyboard shortcuts" icon={Keyboard} className="max-md:hidden" onClick={onShortcuts} />
       </div>
     </div>
   );

@@ -104,11 +104,11 @@ export function BoardTable({
               {trashed ? "Erased in" : "Access"}
             </th>
             {trashed ? (
-              <th scope="col" className="px-3 py-2.5 font-medium">
+              <th scope="col" className="px-3 py-2.5 font-medium max-[420px]:hidden">
                 Deleted
               </th>
             ) : (
-              <SortHeader id={dateKey} sort={sort} onSort={onSort}>
+              <SortHeader id={dateKey} sort={sort} onSort={onSort} className="max-[420px]:hidden">
                 {SORT_KEYS[dateKey].label}
               </SortHeader>
             )}
@@ -136,7 +136,7 @@ export function BoardTable({
                     className="size-4 accent-[var(--signal)]"
                   />
                 </td>
-                <td className="max-w-0 min-w-40 px-3 py-2">
+                <td className="max-w-0 min-w-28 px-3 py-2 sm:min-w-40">
                   <div className="flex items-center gap-1">
                     {!trashed && isMember(board) && (
                       <StarButton board={board} onToggle={actions.toggleStar} className="-ml-1.5 shrink-0" />
@@ -167,7 +167,7 @@ export function BoardTable({
                     <RoleBadge role={board.role} />
                   )}
                 </td>
-                <td className="px-3 py-2 whitespace-nowrap text-graphite">
+                <td className="px-3 py-2 whitespace-nowrap text-graphite max-[420px]:hidden">
                   {trashed
                     ? timeAgo(board.deletedAt!)
                     : timeAgo(dateKey === "opened" ? (board.lastOpenedAt ?? board.updatedAt) : board.updatedAt)}

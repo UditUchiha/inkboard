@@ -16,6 +16,15 @@ import { api, errorMessage } from "../lib/api";
 import { isProvider, providerLabel, signInErrorMessage } from "../lib/signInErrors";
 import { useAuth } from "../providers/AuthProvider";
 
+const SETTINGS_SECTIONS = [
+  { id: "profile", label: "Profile", component: ProfileSection },
+  { id: "connected-accounts", label: "Connected accounts", component: ConnectedAccounts },
+  { id: "password", label: "Password", component: PasswordSection },
+  { id: "image-storage", label: "Image space", component: ImageSpaceSection },
+  { id: "api-tokens", label: "API tokens", component: ApiTokensSection },
+  { id: "sessions", label: "Sessions", component: SessionsSection },
+];
+
 export default function SettingsPage() {
   const { user, updateUser } = useAuth() as SignedIn;
   const [params, setParams] = useSearchParams();
@@ -67,17 +76,32 @@ export default function SettingsPage() {
   return (
     <div className="min-h-dvh">
       <AppHeader />
-      <main className="mx-auto max-w-2xl px-4 pt-10 pb-20 sm:px-6">
-        <h1 className="text-[2.5rem] leading-none font-extrabold tracking-tight [font-stretch:80%]">Settings</h1>
-        <p className="mt-2 text-graphite">{user.email}</p>
-        <VerifyEmailNotice className="mt-4" />
-        <div className="mt-8 grid gap-6">
-          <ProfileSection />
-          <ConnectedAccounts />
-          <PasswordSection />
-          <ImageSpaceSection />
-          <ApiTokensSection />
-          <SessionsSection />
+      <main className="mx-auto grid max-w-5xl gap-5 px-4 pt-7 pb-20 sm:px-8 md:grid-cols-[12rem_minmax(0,1fr)] md:gap-x-10 md:pt-10">
+        <div className="md:col-span-2">
+          <h1 className="text-[clamp(2rem,5vw,3rem)] leading-none font-extrabold tracking-[-0.055em]">Settings</h1>
+          <p className="mt-2 text-graphite wrap-anywhere">{user.email}</p>
+          <VerifyEmailNotice className="mt-4" />
+        </div>
+        <nav aria-label="Settings sections" className="md:sticky md:top-24 md:self-start">
+          <ul className="flex flex-wrap gap-1 md:flex-col">
+            {SETTINGS_SECTIONS.map(({ id, label }) => (
+              <li key={id}>
+                <a
+                  href={`#${id}`}
+                  className="block rounded-lg px-3 py-2 text-sm font-medium text-graphite hover:bg-accent-soft hover:text-signal"
+                >
+                  {label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className="grid min-w-0 gap-4">
+          {SETTINGS_SECTIONS.map(({ id, component: Component }) => (
+            <div key={id} id={id} className="scroll-mt-20">
+              <Component />
+            </div>
+          ))}
         </div>
       </main>
     </div>

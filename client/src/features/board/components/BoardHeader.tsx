@@ -1,3 +1,4 @@
+import { ChevronRight } from "lucide-react";
 import { useCallback } from "react";
 import { Link } from "react-router";
 import { LogoMark } from "../../../components/Logo";
@@ -22,15 +23,17 @@ export function BoardHeader({ board, user, local, readOnly, onRenamed }: BoardHe
   );
 
   return (
-    <div className="floating-panel absolute top-3 left-3 flex items-center gap-0.5 rounded-xl p-1">
+    <div className="flex min-w-0 flex-1 items-center gap-0.5 sm:gap-2">
       <Link
         to={user ? "/boards" : "/"}
         title={user ? "All boards" : "Home"}
         aria-label={user ? "All boards" : "Home"}
-        className="grid size-10 place-items-center rounded-lg transition-colors hover:bg-ink/6"
+        className="flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg px-2 text-sm font-semibold text-graphite transition-colors hover:bg-accent-soft hover:text-signal"
       >
         <LogoMark className="size-6" />
+        <span className="hidden sm:inline">{user ? "Boards" : "Home"}</span>
       </Link>
+      <ChevronRight className="hidden size-4 shrink-0 text-graphite/65 sm:block" aria-hidden />
       <BoardTitle board={board} rename={renameBoard} readOnly={readOnly} onRenamed={onRenamed} />
     </div>
   );

@@ -67,7 +67,9 @@ export function Menu({ trigger, children, align = "end", side = "bottom", classN
       if (!rootRef.current?.contains(event.target as Node)) setMenuOpen(false);
     };
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") setMenuOpen(false, true);
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setMenuOpen(false, true);
     };
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);

@@ -143,6 +143,9 @@ export const PREVIEW_CACHE_LIMITS = { entries: 5000, bytes: 20_000_000 };
 const saved = new Map<string, { updatedAt: number | undefined; preview: PreviewElement[]; bytes: number }>();
 let savedBytes = 0;
 const live = new WeakMap<Element[], PreviewElement[]>();
+type PreviewBoard = Pick<BoardDoc, "id" | "_id" | "updatedAt">;
+const loading = new Map<string, Promise<PreviewElement[] | undefined>>();
+const previewKey = (board: PreviewBoard) => `${board.id}@${board.updatedAt?.getTime()}`;
 
 function forget(boardId: string) {
   savedBytes -= saved.get(boardId)?.bytes ?? 0;
@@ -150,6 +153,7 @@ function forget(boardId: string) {
 }
 
 function remember(boardId: string, updatedAt: number | undefined, preview: PreviewElement[]) {
+  if ((saved.get(boardId)?.updatedAt ?? 0) > (updatedAt ?? 0)) return;
   forget(boardId);
   // JSON's length stands in for the memory the preview takes
   const bytes = JSON.stringify(preview).length;
@@ -162,10 +166,25 @@ function remember(boardId: string, updatedAt: number | undefined, preview: Previ
 
 export const previewCacheSize = () => ({ entries: saved.size, bytes: savedBytes });
 
-// Only boards whose preview isn't cached are read in full, one at a time.
-export async function boardPreviews(boards: Pick<BoardDoc, "id" | "_id" | "updatedAt">[]) {
+async function readPreviews(boards: PreviewBoard[]) {
   const previews = new Map<string, PreviewElement[]>();
-  const missing: Types.ObjectId[] = [];
+  const cursor = Board.collection.find<{ _id: Types.ObjectId; elements: Element[]; updatedAt?: Date }>(
+    { _id: { $in: boards.map(({ _id }) => _id) } },
+    { projection: { elements: 1, updatedAt: 1 } },
+  );
+  for await (const doc of cursor) {
+    const id = String(doc._id);
+    const preview = previewElements(doc.elements);
+    remember(id, doc.updatedAt?.getTime(), preview);
+    previews.set(id, preview);
+  }
+  return previews;
+}
+
+export async function boardPreviews(boards: PreviewBoard[]) {
+  const previews = new Map<string, PreviewElement[]>();
+  const missing: PreviewBoard[] = [];
+  const pending = new Map<string, Promise<PreviewElement[] | undefined>>();
   for (const board of boards) {
     const elements: Element[] | undefined = getSession(board.id)?.elements;
     if (elements) {
@@ -179,19 +198,28 @@ export async function boardPreviews(boards: Pick<BoardDoc, "id" | "_id" | "updat
       // used just now, so it goes to the back of the line for eviction
       saved.delete(board.id);
       saved.set(board.id, cached);
-    } else missing.push(board._id);
-  }
-
-  if (missing.length > 0) {
-    const cursor = Board.collection.find<{ _id: Types.ObjectId; elements: Element[]; updatedAt?: Date }>(
-      { _id: { $in: missing } },
-      { projection: { elements: 1, updatedAt: 1 } },
-    );
-    for await (const doc of cursor) {
-      const preview = previewElements(doc.elements);
-      remember(String(doc._id), doc.updatedAt?.getTime(), preview);
-      previews.set(String(doc._id), preview);
+    } else {
+      const reading = loading.get(previewKey(board));
+      if (reading) pending.set(board.id, reading);
+      else missing.push(board);
     }
   }
+
+  // Overlapping dashboard requests for the same saved drawing share its read and thumbnail generation.
+  if (missing.length > 0) {
+    const batch = readPreviews(missing);
+    for (const board of missing) {
+      const key = previewKey(board);
+      const reading = batch.then((result) => result.get(board.id)).finally(() => loading.delete(key));
+      loading.set(key, reading);
+      pending.set(board.id, reading);
+    }
+  }
+  await Promise.all(
+    [...pending].map(async ([id, reading]) => {
+      const preview = await reading;
+      if (preview) previews.set(id, preview);
+    }),
+  );
   return previews;
 }

@@ -32,6 +32,39 @@ const ids = (op: { upsert: { id: string }[]; remove: (string | { id: string })[]
 const ok = { ok: true as const };
 
 describe("outbox", () => {
+  it("keeps accepted edits recoverable until their saved revision arrives", () => {
+    const outbox = createOutbox();
+    outbox.add({ upsert: [rect("a")] });
+    outbox.settle(outbox.take()!.seq, null, { ...ok, pendingRevision: 5 });
+    outbox.saved(4);
+    assert.equal(outbox.busy(), true);
+    assert.deepEqual(ids(outbox.recoverable()), ["a"]);
+    outbox.saved(5);
+    assert.equal(outbox.busy(), false);
+    assert.deepEqual(ids(outbox.recoverable()), []);
+  });
+
+  it("requeues accepted edits after a disconnect and leaves newer local edits on top", () => {
+    const outbox = createOutbox();
+    outbox.add({ upsert: [rect("a"), rect("b")] });
+    outbox.settle(outbox.take()!.seq, null, { ...ok, pendingRevision: 5 });
+    outbox.add({ upsert: [rect("a", 2)] });
+    outbox.requeueSent();
+    assert.deepEqual(
+      outbox
+        .unsent()
+        .upsert.map(({ id, version }) => [id, version])
+        .sort(),
+      [
+        ["a", 2],
+        ["b", 1],
+      ],
+    );
+    outbox.saved(6);
+    outbox.settle(outbox.take()!.seq, null, { ...ok, pendingRevision: 6 });
+    assert.equal(outbox.busy(), false);
+  });
+
   it("sends what was queued as one piece, and is busy until it is confirmed", () => {
     const states: boolean[] = [];
     const outbox = createOutbox({ onChange: (busy) => states.push(busy) });

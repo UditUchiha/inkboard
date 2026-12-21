@@ -15,6 +15,7 @@ import type {
   ResetMessage,
   RevokedMessage,
   RoleMessage,
+  SavedMessage,
   SharedView,
   SuggestionRemovalMessage,
   SuggestionsMessage,
@@ -30,6 +31,7 @@ import { useSocket } from "../../../providers/SocketProvider";
 import { SYNC_FORMAT } from "../constants/board";
 import { createCursorStore } from "../lib/render/cursors";
 import { createOutbox } from "../lib/sync/outbox";
+import { loadRecovery, watchRecovery } from "../lib/sync/outboxRecovery";
 import type { BoardStore } from "../lib/sync/store";
 import { createSuggester } from "../lib/sync/suggesting";
 import { createSuggestionStore } from "../lib/sync/suggestions";
@@ -162,7 +164,8 @@ export function useBoardSync(
     let eventId = boardId.toLowerCase();
 
     // Another board on the same screen: nothing of the last one may carry over, above all unsent changes.
-    if (outbox.switchTo(boardId)) {
+    const recoveryScope = `${selfId}:${eventId}`;
+    if (outbox.switchTo(recoveryScope)) {
       loaded.current = false;
       joined.current = false;
       roleRef.current = "viewer";
@@ -179,6 +182,14 @@ export function useBoardSync(
       suggester.forget();
       setVoting(null);
     }
+    let recover = !loaded.current;
+    const stopRecovery = embed
+      ? () => {}
+      : watchRecovery(outbox, recoveryScope, () =>
+          toast.error("This browser can't keep pending edits. Leave this tab open until the board is saved.", {
+            id: "board-recovery-unavailable",
+          }),
+        );
 
     const join = () => {
       if (joining || gone) return;
@@ -202,6 +213,8 @@ export function useBoardSync(
         if (boardMeta.id) eventId = String(boardMeta.id).toLowerCase();
         roleRef.current = joinedRole;
         setRole(joinedRole);
+        if (recover && !embed && drawsOnBoard(joinedRole) && !outbox.busy()) outbox.add(loadRecovery(recoveryScope));
+        recover = false;
         if (loaded.current) {
           // Reconnected: keep any edits made while offline on top of the server state.
           store.rejoin(elements, outbox.unsent(), response.removed);
@@ -227,7 +240,7 @@ export function useBoardSync(
 
     rejoin.current = join;
     resync.current = () => {
-      outbox.reset();
+      outbox.reset(true);
       loaded.current = false;
       joined.current = false;
       join();
@@ -255,6 +268,9 @@ export function useBoardSync(
       if (forOther(payload)) return;
       store.applyRemote(payload.op, outbox.typing());
       if (roleRef.current === "suggester") suggester.remote(payload.op);
+    };
+    const onSaved = (payload: SavedMessage) => {
+      if (!forOther(payload) && Number.isSafeInteger(payload.revision)) outbox.saved(payload.revision);
     };
     const onPresence = (list: Peer[], about: BoardMessage) => {
       if (forOther(about)) return;
@@ -350,6 +366,7 @@ export function useBoardSync(
     socket.on("connect", onConnect);
     socket.on("disconnect", onDisconnect);
     socket.on("board:op", onOp);
+    socket.on("board:saved", onSaved);
     socket.on("presence", onPresence);
     socket.on("cursor", onCursor);
     socket.on("board:meta", onMeta);
@@ -376,11 +393,13 @@ export function useBoardSync(
       clearTimeout(flushTimer.current as ReturnType<typeof setTimeout> | undefined);
       flushTimer.current = null;
       if (joined.current) for (const piece of outbox.drain()) send(piece);
+      stopRecovery();
       joined.current = false;
       socket.emit("board:leave");
       socket.off("connect", onConnect);
       socket.off("disconnect", onDisconnect);
       socket.off("board:op", onOp);
+      socket.off("board:saved", onSaved);
       socket.off("presence", onPresence);
       socket.off("cursor", onCursor);
       socket.off("board:meta", onMeta);
@@ -401,6 +420,7 @@ export function useBoardSync(
     socket,
     boardId,
     embed,
+    selfId,
     store,
     outbox,
     cursors,

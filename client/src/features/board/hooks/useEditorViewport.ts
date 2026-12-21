@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { getBounds, getSceneBounds } from "../lib/elements/elements";
-import { fitViewport, zoomAround } from "../lib/elements/geometry";
+import { zoomAround } from "../lib/elements/geometry";
 import type { Viewport } from "../lib/elements/geometry";
-import { viewToReveal } from "../lib/elements/placement";
+import { fitEditorViewport, viewToReveal } from "../lib/elements/placement";
 import type { BoardStore } from "../lib/sync/store";
 import type { BoardSync } from "./useBoardSync";
 import { sameView, useFollow } from "./useFollow";
@@ -35,7 +35,7 @@ export function useEditorViewport(store: BoardStore, sync: BoardSync) {
   if (!fitted && canvasSize.width) {
     setFitted(true);
     const bounds = getSceneBounds(store.getElements());
-    if (bounds) setViewport(fitViewport(bounds, canvasSize, { padding: 96, maxZoom: 1 }));
+    if (bounds) setViewport(fitEditorViewport(bounds, canvasSize, 1));
   }
 
   const zoomBy = useCallback(
@@ -46,7 +46,7 @@ export function useEditorViewport(store: BoardStore, sync: BoardSync) {
   const resetZoom = () => changeViewport((vp) => zoomAround(vp, 1, canvasSize.width / 2, canvasSize.height / 2));
   const fitToScreen = useCallback(() => {
     const bounds = getSceneBounds(store.getElements());
-    if (bounds) changeViewport(fitViewport(bounds, canvasSize, { padding: 96, maxZoom: 2 }));
+    if (bounds) changeViewport(fitEditorViewport(bounds, canvasSize, 2));
   }, [store, canvasSize, changeViewport]);
 
   const visibleArea = () => ({

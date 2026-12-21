@@ -22,6 +22,7 @@ interface BoardPreviewProps {
   bounds?: Rect | null;
   // Thumbnails use small copies of pictures; a screen-size preview wants them whole.
   smallImages?: boolean;
+  onVisible?: () => void;
   children?: ReactNode;
 }
 
@@ -32,6 +33,7 @@ export function BoardPreview({
   maxZoom = 1,
   bounds: fixedBounds,
   smallImages = true,
+  onVisible,
   children,
 }: BoardPreviewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -52,6 +54,10 @@ export function BoardPreview({
     observer.observe(containerRef.current!);
     return () => observer.disconnect();
   }, [visible]);
+
+  useEffect(() => {
+    if (visible) onVisible?.();
+  }, [visible, onVisible]);
 
   useEffect(() => {
     let active = true;

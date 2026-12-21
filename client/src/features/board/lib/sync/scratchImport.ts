@@ -1,5 +1,5 @@
 import { stampOf } from "@inkboard/shared/board-merge";
-import type { JoinPayload, OpPayload } from "@inkboard/shared/socket";
+import type { JoinPayload, OpPayload, SavedMessage } from "@inkboard/shared/socket";
 import type { Element as BoardElement, Effect } from "@inkboard/shared/types";
 import type { Socket } from "socket.io-client";
 import type { CreateBoardInput } from "../../../../lib/api";
@@ -25,7 +25,13 @@ export type ImportOptions = {
   onCreated?: (board: ImportedBoard) => void;
 };
 
-type Reply = { ok?: boolean; status?: number; board?: { elements?: BoardElement[] } };
+type Reply = {
+  ok?: boolean;
+  status?: number;
+  board?: { elements?: BoardElement[] };
+  pendingRevision?: number;
+  dropped?: string[];
+};
 
 export class ImportError extends Error {}
 
@@ -75,12 +81,36 @@ async function sendPieces(
         .filter((element) => !keep.has(element.id))
         .map((element) => ({ id: element.id, version: stampOf(element).version + 1, versionNonce: 0 }))
     : [];
+  let savedRevision = 0;
+  let targetRevision = 0;
+  let checkSaved = () => {};
+  const onSaved = ({ boardId: id, revision }: SavedMessage) => {
+    if (id !== boardId) return;
+    savedRevision = Math.max(savedRevision, revision);
+    checkSaved();
+  };
+  socket.on("board:saved", onSaved);
   try {
     for (const op of remove.length > 0 ? [...operations, { upsert: [], remove }] : operations) {
-      const reply = await ask(socket, "board:op", { boardId, op });
-      if (!reply?.ok) throw new ImportError("The rest of your drawing couldn't be uploaded.");
+      const reply = await ask(socket, "board:op", { boardId, op, confirmSaved: true });
+      if (!reply?.ok || reply.dropped?.length) throw new ImportError("The rest of your drawing couldn't be uploaded.");
+      targetRevision = Math.max(targetRevision, reply.pendingRevision ?? 0);
+    }
+    if (savedRevision < targetRevision) {
+      await new Promise<void>((resolve, reject) => {
+        const timeout = setTimeout(
+          () => reject(new ImportError("The server hasn't saved the rest of your drawing yet.")),
+          REPLY_TIMEOUT_MS,
+        );
+        checkSaved = () => {
+          if (savedRevision < targetRevision) return;
+          clearTimeout(timeout);
+          resolve();
+        };
+      });
     }
   } finally {
+    socket.off("board:saved", onSaved);
     socket.emit("board:leave");
   }
 }

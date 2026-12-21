@@ -1,6 +1,6 @@
 import type { Element as BoardElement } from "@inkboard/shared/types";
 import { getBounds, getSceneBounds, isFrame, translate } from "./elements";
-import { rectsOverlap } from "./geometry";
+import { fitViewport, rectsOverlap } from "./geometry";
 import type { Pair, Rect, Size, Viewport } from "./geometry";
 
 const TRIES = 10;
@@ -53,6 +53,15 @@ export function viewToReveal(viewport: Viewport, canvasSize: Size, bounds: Rect)
     x: visible.width / 2 - (bounds.x + bounds.width / 2),
     y: visible.height / 2 - (bounds.y + bounds.height / 2),
   };
+}
+
+export function fitEditorViewport(bounds: Rect, size: Size, maxZoom: number): Viewport {
+  // The drawing dock moves from below the title bar to the bottom on compact screens.
+  const compact = size.width < 768;
+  const top = Math.min(compact ? 56 : 136, size.height / 3);
+  const bottom = Math.min(compact ? 164 : 64, size.height / 3);
+  const view = fitViewport(bounds, { width: size.width, height: size.height - top - bottom }, { padding: 16, maxZoom });
+  return { ...view, y: view.y + top / view.zoom };
 }
 
 export function copyGrid(elements: BoardElement[], frame: BoardElement, count: number, gap = 80): Pair[] {

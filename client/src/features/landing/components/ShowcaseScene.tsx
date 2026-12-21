@@ -11,19 +11,20 @@ const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: r
 interface ShowcaseSceneProps {
   scene: Scene;
   label: string;
+  playing: boolean;
 }
 
-// Plays a scene on a loop while it's on screen; with reduced motion it shows the finished board instead.
-export function ShowcaseScene({ scene, label }: ShowcaseSceneProps) {
+export function ShowcaseScene({ scene, label, playing }: ShowcaseSceneProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const size = useElementSize(containerRef);
   const [fontsReady, setFontsReady] = useState(false);
   const [inView, setInView] = useState(false);
-  const [time, setTime] = useState(() => (prefersReducedMotion() ? scene.duration : 0));
+  const [playhead, setPlayhead] = useState(0);
   const [formulasVersion, formulasChanged] = useReducer((n: number) => n + 1, 0);
 
   const scale = size.width / SHOW_WIDTH;
+  const time = playing ? playhead : scene.duration;
   const state = useMemo(() => stateAt(scene, time), [scene, time]);
 
   useEffect(() => {
@@ -53,16 +54,16 @@ export function ShowcaseScene({ scene, label }: ShowcaseSceneProps) {
   }, []);
 
   useEffect(() => {
-    if (!inView || prefersReducedMotion()) return undefined;
+    if (!playing || !inView || prefersReducedMotion()) return undefined;
     let frame: number;
     const start = performance.now();
     const tick = (now: number) => {
-      setTime(loopTime(scene, now - start));
+      setPlayhead(loopTime(scene, now - start));
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [inView, scene]);
+  }, [inView, playing, scene]);
 
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
@@ -84,7 +85,7 @@ export function ShowcaseScene({ scene, label }: ShowcaseSceneProps) {
   return (
     <div
       ref={containerRef}
-      className="graph-paper relative overflow-hidden rounded-xl border border-rule [--cell:20px]"
+      className="dot-paper relative overflow-hidden rounded-b-xl border-t border-rule"
       style={{ aspectRatio: `${SHOW_WIDTH} / ${SHOW_HEIGHT}` }}
     >
       <canvas ref={canvasRef} className="canvas-ink absolute inset-0 h-full w-full" role="img" aria-label={label} />
@@ -103,7 +104,7 @@ export function ShowcaseScene({ scene, label }: ShowcaseSceneProps) {
           {state.note && (
             <p
               key={state.note}
-              className="floating-panel rise-in absolute bottom-3 left-3 max-w-[85%] rounded-full px-3 py-1.5 text-sm font-medium"
+              className="floating-panel absolute bottom-2 left-2 max-w-[85%] rounded-lg px-2.5 py-1.5 text-xs font-medium sm:bottom-3 sm:left-3 sm:text-sm"
             >
               {state.note}
             </p>

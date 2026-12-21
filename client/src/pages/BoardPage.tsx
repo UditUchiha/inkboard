@@ -140,5 +140,12 @@ function OpenBoard({ boardId }: OpenBoardProps) {
 
   if (phase.name !== "ready" || !sync.meta) return <FullPageLoader label="Opening board" />;
 
-  return <BoardEditor store={store} sync={sync} user={user} />;
+  return (
+    <BoardEditor
+      store={store}
+      sync={sync}
+      user={user}
+      initialTool={location.state?.startInSelect === true ? "select" : "pen"}
+    />
+  );
 }

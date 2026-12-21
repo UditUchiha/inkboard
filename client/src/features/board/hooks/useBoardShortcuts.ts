@@ -4,7 +4,7 @@ import type { RefObject } from "react";
 import { COMMENT_TOOL, NUMBERED_TOOLS, TOOLS } from "../constants/board";
 import type { Tool, ToolId } from "../constants/board";
 import { isConnector } from "../lib/elements/connectors";
-import { isOverlayKey, isPressable, isTypingTarget } from "../lib/domTargets";
+import { isNativePress, isOverlayKey, isTypingTarget } from "../lib/domTargets";
 import type { BoardStore } from "../lib/sync/store";
 
 const ARROW_KEYS: Record<string, [dx: number, dy: number]> = {
@@ -181,10 +181,8 @@ export function useBoardShortcuts({
     }
 
     if (plain[key]) {
-      // Enter on a focused button presses the button, and only that.
-      if (key === "enter" && isPressable(event.target)) return;
-      // Space presses a focused button or opens a focused color picker, so only elsewhere is its default stopped.
-      if (key === " " && !isPressable(event.target)) event.preventDefault();
+      if (isNativePress(event)) return;
+      if (key === " ") event.preventDefault();
       plain[key]();
     } else if (ARROW_KEYS[event.key] && selectedId && !readOnly) {
       event.preventDefault();

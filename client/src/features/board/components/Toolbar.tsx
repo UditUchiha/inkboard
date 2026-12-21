@@ -1,15 +1,20 @@
 import clsx from "clsx";
 import {
   ArrowUpRight,
+  Check,
+  ChevronDown,
   Circle,
+  Ellipsis,
   Eraser,
   Frame,
   Hand,
   ImagePlus,
+  Keyboard,
+  MessageSquarePlus,
   Minus,
   MousePointer2,
-  MessageSquarePlus,
   Pencil,
+  Shapes,
   Sigma,
   Sparkles,
   Square,
@@ -18,9 +23,11 @@ import {
   Vote,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { Fragment } from "react";
+import type { KeyboardEvent } from "react";
+import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../../../components/Menu";
+import type { MenuTriggerProps } from "../../../components/Menu";
 import { COMMENT_TOOL, NUMBERED_TOOLS, TOOLS } from "../constants/board";
-import type { ToolId } from "../constants/board";
+import type { Tool, ToolId } from "../constants/board";
 
 const ICONS: Record<ToolId, LucideIcon> = {
   comment: MessageSquarePlus,
@@ -35,22 +42,48 @@ const ICONS: Record<ToolId, LucideIcon> = {
   sticky: StickyNote,
   frame: Frame,
   eraser: Eraser,
-  // Not on the toolbar: picked while a voting round is open.
   vote: Vote,
 };
 
-const GROUP_STARTS = new Set<ToolId>(["pen", "sticky", "eraser", "comment"]);
+const PRIMARY = [
+  { id: "select", label: "Select" },
+  { id: "hand", label: "Pan" },
+  { id: "pen", label: "Pen" },
+  { id: "text", label: "Text" },
+  { id: "sticky", label: "Note" },
+] as const;
 
-export interface ToolbarProps {
+const SHAPES = new Set<ToolId>(["rectangle", "ellipse", "arrow", "line", "frame"]);
+const MENU_POSITION = "max-h-[min(22rem,45dvh)] overflow-y-auto md:top-full md:bottom-auto md:mt-2 md:mb-0";
+const TOOL_BUTTON =
+  "relative flex h-12 min-w-[2.375rem] shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 text-[11px] leading-4 font-semibold transition-colors sm:min-w-14 sm:px-2";
+
+function toolShortcuts(item: Tool) {
+  const index = TOOLS.indexOf(item);
+  return index >= 0 && index < NUMBERED_TOOLS ? [item.key.toUpperCase(), String(index + 1)] : [item.key.toUpperCase()];
+}
+
+function focusTool(event: KeyboardEvent<HTMLDivElement>) {
+  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+  const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("[data-drawing-tool]"));
+  const at = buttons.indexOf(event.target as HTMLButtonElement);
+  if (at === -1) return;
+  event.preventDefault();
+  const step = event.key === "ArrowLeft" ? -1 : 1;
+  if (event.key === "Home") buttons[0].focus();
+  else if (event.key === "End") buttons.at(-1)!.focus();
+  else buttons[(at + step + buttons.length) % buttons.length].focus();
+}
+
+interface ToolbarProps {
   tool: ToolId;
   onToolChange: (tool: ToolId) => void;
   onAddImage?: (() => void) | undefined;
   onAddEquation?: (() => void) | undefined;
   onAiDraw?: (() => void) | undefined;
+  onShortcuts: () => void;
   withComments?: boolean;
-  // Classroom mode: a student has no frame tool, frames being the teacher's.
   withoutFrames?: boolean;
-  className?: string;
 }
 
 export function Toolbar({
@@ -59,110 +92,160 @@ export function Toolbar({
   onAddImage,
   onAddEquation,
   onAiDraw,
+  onShortcuts,
   withComments = false,
   withoutFrames = false,
-  className,
 }: ToolbarProps) {
-  const tools = (withComments ? [...TOOLS, COMMENT_TOOL] : TOOLS).filter(
-    (item) => !(withoutFrames && item.id === "frame"),
-  );
+  const shapes = TOOLS.filter((item) => SHAPES.has(item.id) && !(withoutFrames && item.id === "frame"));
+  const secondary = TOOLS.filter((item) => item.id === "eraser");
+  if (withComments) secondary.push(COMMENT_TOOL);
+  const actions = [
+    { label: "Add image", icon: ImagePlus, key: "I", run: onAddImage },
+    { label: "Add equation", icon: Sigma, run: onAddEquation },
+    { label: "Draw with AI", icon: Sparkles, run: onAiDraw },
+  ].filter((action) => action.run);
+
+  const shape = shapes.find((item) => item.id === tool);
+  const other = secondary.find((item) => item.id === tool);
+  const shapeIcon = shape ? ICONS[shape.id] : Shapes;
+  const moreIcon = other ? ICONS[other.id] : Ellipsis;
+  const activeColor = (active: boolean) =>
+    active ? "bg-accent text-on-accent shadow-sm" : "text-ink hover:bg-accent-soft hover:text-signal";
+
   return (
     <div
       role="toolbar"
-      aria-label="Tools"
-      className={clsx("floating-panel flex items-center gap-0.5 rounded-xl p-1", className)}
+      aria-label="Drawing tools"
+      onKeyDown={focusTool}
+      className="floating-panel flex items-center gap-0.5 rounded-[0.9rem] p-1 md:p-1.5"
     >
-      {tools.map((item, index) => {
-        const Icon = ICONS[item.id];
-        const active = tool === item.id;
-        const numbered = index < NUMBERED_TOOLS;
+      {PRIMARY.map(({ id, label }) => {
+        const item = TOOLS.find((candidate) => candidate.id === id)!;
+        const Icon = ICONS[id];
+        const shortcuts = toolShortcuts(item);
+        const name = item.label + " (" + shortcuts.join(" or ") + ")";
         return (
-          <Fragment key={item.id}>
-            {GROUP_STARTS.has(item.id) && <span className="mx-1 h-6 w-px bg-rule" aria-hidden />}
-            <button
-              type="button"
-              aria-label={`${item.label} (${item.key.toUpperCase()}${numbered ? ` or ${index + 1}` : ""})`}
-              aria-pressed={active}
-              onClick={() => onToolChange(item.id)}
-              className={clsx(
-                "group relative grid size-10 place-items-center rounded-lg transition-colors",
-                active ? "bg-marker text-[#16213a]" : "text-ink hover:bg-ink/6",
-              )}
-            >
-              <Icon className="size-[18px]" strokeWidth={1.75} aria-hidden />
-              {numbered && (
-                <span
-                  className={clsx(
-                    "absolute right-1 bottom-0.5 text-[9px] leading-none tabular-nums",
-                    active ? "text-[#16213a]/60" : "text-graphite/70",
-                  )}
-                  aria-hidden
-                >
-                  {index + 1}
-                </span>
-              )}
-              <span
-                className="pointer-events-none absolute top-full left-1/2 z-20 mt-2 -translate-x-1/2 rounded-md bg-ink px-2 py-1 text-xs whitespace-nowrap text-on-ink opacity-0 transition-opacity delay-300 group-hover:opacity-100 max-md:hidden"
-                aria-hidden
-              >
-                {item.label} <kbd className="ml-1 font-sans text-on-ink/60">{item.key.toUpperCase()}</kbd>
-              </span>
-            </button>
-            {/* Adding a picture is an action, not a tool: it opens the file picker. */}
-            {item.id === "text" && onAddImage && (
-              <button
-                type="button"
-                aria-label="Add image (I)"
-                onClick={onAddImage}
-                className="group relative grid size-10 place-items-center rounded-lg text-ink transition-colors hover:bg-ink/6"
-              >
-                <ImagePlus className="size-[18px]" strokeWidth={1.75} aria-hidden />
-                <span
-                  className="pointer-events-none absolute top-full left-1/2 z-20 mt-2 -translate-x-1/2 rounded-md bg-ink px-2 py-1 text-xs whitespace-nowrap text-on-ink opacity-0 transition-opacity delay-300 group-hover:opacity-100 max-md:hidden"
-                  aria-hidden
-                >
-                  Add image <kbd className="ml-1 font-sans text-on-ink/60">I</kbd>
-                </span>
-              </button>
-            )}
-            {item.id === "text" && onAddEquation && (
-              <button
-                type="button"
-                aria-label="Add equation"
-                onClick={onAddEquation}
-                className="group relative grid size-10 place-items-center rounded-lg text-ink transition-colors hover:bg-ink/6"
-              >
-                <Sigma className="size-[18px]" strokeWidth={1.75} aria-hidden />
-                <span
-                  className="pointer-events-none absolute top-full left-1/2 z-20 mt-2 -translate-x-1/2 rounded-md bg-ink px-2 py-1 text-xs whitespace-nowrap text-on-ink opacity-0 transition-opacity delay-300 group-hover:opacity-100 max-md:hidden"
-                  aria-hidden
-                >
-                  Equation (LaTeX)
-                </span>
-              </button>
-            )}
-          </Fragment>
+          <button
+            key={id}
+            type="button"
+            data-drawing-tool
+            title={name}
+            aria-label={name}
+            aria-keyshortcuts={shortcuts.join(" ")}
+            aria-pressed={tool === id}
+            onClick={() => onToolChange(id)}
+            className={clsx(TOOL_BUTTON, activeColor(tool === id))}
+          >
+            <Icon className="size-[17px]" strokeWidth={1.75} aria-hidden />
+            {label}
+          </button>
         );
       })}
-      {onAiDraw && (
-        <>
-          <span className="mx-1 h-6 w-px bg-rule" aria-hidden />
-          <button
-            type="button"
-            aria-label="Draw with AI"
-            onClick={onAiDraw}
-            className="group relative grid size-10 place-items-center rounded-lg text-ink transition-colors hover:bg-ink/6"
-          >
-            <Sparkles className="size-[18px]" strokeWidth={1.75} aria-hidden />
-            <span
-              className="pointer-events-none absolute top-full left-1/2 z-20 mt-2 -translate-x-1/2 rounded-md bg-ink px-2 py-1 text-xs whitespace-nowrap text-on-ink opacity-0 transition-opacity delay-300 group-hover:opacity-100 max-md:hidden"
-              aria-hidden
-            >
-              Draw with AI
-            </span>
-          </button>
-        </>
-      )}
+      <Menu
+        side="top"
+        className={MENU_POSITION}
+        trigger={(props) => (
+          <ToolMenuButton
+            label="Shapes"
+            icon={shapeIcon}
+            current={shape?.label}
+            className={activeColor(Boolean(shape))}
+            {...props}
+          />
+        )}
+      >
+        <MenuLabel>Draw a shape or connector</MenuLabel>
+        {shapes.map((item) => (
+          <ToolMenuItem key={item.id} item={item} active={tool === item.id} onSelect={() => onToolChange(item.id)} />
+        ))}
+      </Menu>
+      <Menu
+        side="top"
+        className={MENU_POSITION}
+        trigger={(props) => (
+          <ToolMenuButton
+            label="More"
+            accessibleLabel="More drawing tools"
+            icon={moreIcon}
+            current={other?.label}
+            className={activeColor(Boolean(other))}
+            {...props}
+          />
+        )}
+      >
+        {secondary.map((item) => (
+          <ToolMenuItem key={item.id} item={item} active={tool === item.id} onSelect={() => onToolChange(item.id)} />
+        ))}
+        {actions.length > 0 && <MenuSeparator />}
+        {actions.map(({ label, icon, key, run }) => (
+          <MenuItem key={label} icon={icon} onSelect={run} hint={key && <kbd>{key}</kbd>}>
+            {label}
+          </MenuItem>
+        ))}
+        <MenuSeparator />
+        <MenuItem icon={Keyboard} onSelect={onShortcuts} hint={<kbd>?</kbd>}>
+          Keyboard shortcuts
+        </MenuItem>
+      </Menu>
     </div>
+  );
+}
+
+interface ToolMenuButtonProps extends MenuTriggerProps {
+  label: string;
+  accessibleLabel?: string;
+  icon: LucideIcon;
+  current: string | undefined;
+  className: string;
+}
+
+function ToolMenuButton({
+  label,
+  accessibleLabel = label,
+  icon: Icon,
+  current,
+  className,
+  ...props
+}: ToolMenuButtonProps) {
+  return (
+    <button
+      type="button"
+      data-drawing-tool
+      aria-label={accessibleLabel}
+      aria-description={current ? current + " active" : undefined}
+      title={current ?? accessibleLabel}
+      className={clsx(TOOL_BUTTON, className)}
+      {...props}
+    >
+      <Icon className="size-[17px]" strokeWidth={1.75} aria-hidden />
+      <span className="flex items-center gap-0.5">
+        {label}
+        <ChevronDown className="hidden size-2.5 sm:block" aria-hidden />
+      </span>
+    </button>
+  );
+}
+
+interface ToolMenuItemProps {
+  item: Tool;
+  active: boolean;
+  onSelect: () => void;
+}
+
+function ToolMenuItem({ item, active, onSelect }: ToolMenuItemProps) {
+  return (
+    <MenuItem
+      icon={ICONS[item.id]}
+      onSelect={onSelect}
+      hint={
+        active ? (
+          <Check className="size-4 text-signal" aria-label="Selected" />
+        ) : (
+          <kbd>{toolShortcuts(item).join(" / ")}</kbd>
+        )
+      }
+    >
+      {item.label}
+    </MenuItem>
   );
 }

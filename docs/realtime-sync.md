@@ -87,6 +87,10 @@ Removed elements' data is kept in memory while a board is open, up to 12 MB (a b
 
 Each open board is saved by one write at a time (changes made during a write go in the next round of the same save), a board someone opens again while it's being saved stays open, and a shutdown saves everything before disconnecting people and again afterwards, within a 20-second deadline.
 
+An edit reaches collaborators immediately. Editors requesting save confirmation get the pending revision in the operation
+reply and show **Saved** when MongoDB acknowledges that revision. Pending edits are also kept in this tab's session
+storage when available and recovered on reload or when returning to the board in the same tab.
+
 **Restoring a version** stamps the restored elements well ahead of everything else (`RESTORE_LEAD`), and removes what the version doesn't have with removals just as new. Changes still on their way from before the restore can't undo parts of it.
 
 ## Opening and reconnecting

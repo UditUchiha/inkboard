@@ -72,7 +72,7 @@ export function useEditorActions({
     zoom: viewport.zoom,
     toastWithUndo,
   });
-  const text = useTextEditing({ store, elements, zone, keepInZone });
+  const text = useTextEditing({ store, elements, zone, readOnly, keepInZone });
   const { setEditing } = text;
 
   // Access can be lowered while the board is open: drop anything half-done.

@@ -54,7 +54,12 @@ export function useOutboxSender({
 
   const send = useCallback(
     (piece: Piece) => {
-      const payload = { boardId, op: piece.op, ...(piece.group ? { group: piece.group } : {}) };
+      const payload = {
+        boardId,
+        op: piece.op,
+        confirmSaved: true as const,
+        ...(piece.group ? { group: piece.group } : {}),
+      };
       // The assertion: a piece is only sent once there is a socket (see flush, and the replies and cleanup that send).
       socket!
         .timeout(ACK_TIMEOUT_MS)

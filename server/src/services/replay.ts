@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type { Element } from "@inkboard/shared/types";
 import mongoose from "mongoose";
 import type { Types } from "mongoose";
@@ -47,28 +48,43 @@ const writing = keyedQueue();
 export function recordStep(boardId: ObjectIdLike, step: Step, at = new Date()) {
   return writing(String(boardId), async () => {
     await ReplayStep.create({ board: boardId, at, ...step, bytes: sizeOf(step) });
-    const steps = await ReplayStep.find({ board: boardId })
-      .sort({ at: 1, _id: 1 })
-      .select("bytes")
-      .lean<{ _id: Types.ObjectId; bytes: number }[]>();
-    let total = steps.reduce((sum, { bytes }) => sum + bytes, 0);
-    let folded = 1;
-    while (total > REPLAY_LIMITS.bytes && folded < steps.length) total -= steps[folded++].bytes;
-    if (folded === 1) return;
-
-    const ids = steps.slice(0, folded).map(({ _id }) => _id);
-    const docs = await ReplayStep.find({ _id: { $in: ids } })
-      .sort({ at: 1, _id: 1 })
-      .lean();
-    const merged = docs.reduce<Step>((base, doc) => mergeSteps(base, doc), { upsert: [], remove: [] });
-    const first = { upsert: merged.upsert, remove: [] };
-    await ReplayStep.updateOne({ _id: ids[0] }, { $set: { ...first, at: docs.at(-1)!.at, bytes: sizeOf(first) } });
-    await ReplayStep.deleteMany({ _id: { $in: ids.slice(1) } });
+    await trimSteps(boardId).catch((error: Error) => {
+      console.error(`Could not trim replay of board ${boardId}: ${error.message}`);
+    });
   });
 }
 
-export async function hasReplay(boardId: ObjectIdLike) {
-  return Boolean(await ReplayStep.exists({ board: boardId }));
+async function trimSteps(boardId: ObjectIdLike) {
+  const steps = await ReplayStep.find({ board: boardId })
+    .sort({ at: 1, _id: 1 })
+    .select("bytes")
+    .lean<{ _id: Types.ObjectId; bytes: number }[]>();
+  let total = steps.reduce((sum, { bytes }) => sum + bytes, 0);
+  let folded = 1;
+  while (total > REPLAY_LIMITS.bytes && folded < steps.length) total -= steps[folded++].bytes;
+  if (folded === 1) return;
+
+  const ids = steps.slice(0, folded).map(({ _id }) => _id);
+  const docs = await ReplayStep.find({ _id: { $in: ids } })
+    .sort({ at: 1, _id: 1 })
+    .lean();
+  const merged = docs.reduce<Step>((base, doc) => mergeSteps(base, doc), { upsert: [], remove: [] });
+  const first = { upsert: merged.upsert, remove: [] };
+  await ReplayStep.updateOne({ _id: ids[0] }, { $set: { ...first, at: docs.at(-1)!.at, bytes: sizeOf(first) } });
+  await ReplayStep.deleteMany({ _id: { $in: ids.slice(1) } });
+}
+
+export async function replayBaseline(boardId: ObjectIdLike, elements: Element[]) {
+  const recorded = new Map<string, Element>();
+  const steps = ReplayStep.find({ board: boardId }).sort({ at: 1, _id: 1 }).select("upsert remove").lean().cursor();
+  for await (const step of steps) {
+    for (const id of step.remove) recorded.delete(id);
+    for (const element of step.upsert) recorded.set(element.id, element);
+  }
+  for (const element of elements) {
+    if (isDeepStrictEqual(recorded.get(element.id), element)) recorded.set(element.id, element);
+  }
+  return recorded;
 }
 
 export async function replaySteps(boardId: ObjectIdLike) {
