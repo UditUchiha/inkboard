@@ -40,15 +40,15 @@ export function Dialog({ open, onClose, title, description, children, className 
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
       className={clsx(
-        "m-auto w-[min(28rem,calc(100vw-2rem))] rounded-xl border border-rule bg-surface p-0 text-ink shadow-2xl",
+        "m-auto max-h-[calc(100dvh-2rem)] w-[min(28rem,calc(100vw-2rem))] rounded-2xl border border-rule bg-surface p-0 text-ink shadow-2xl",
         className,
       )}
     >
       {open && (
-        <div className="p-6">
+        <div className="p-4 sm:p-6">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <h2 id={titleId} className="text-lg font-semibold">
+              <h2 id={titleId} className="text-xl font-bold tracking-tight">
                 {title}
               </h2>
               {description && (

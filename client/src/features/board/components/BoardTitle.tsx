@@ -23,7 +23,7 @@ export function BoardTitle({ board, rename, onRenamed, readOnly }: BoardTitlePro
   }, [board.title, readOnly]);
 
   if (readOnly) {
-    return <h1 className="max-w-[clamp(7rem,24vw,16rem)] truncate px-2 font-semibold">{board.title}</h1>;
+    return <h1 className="truncate px-1.5 text-sm font-semibold sm:px-2 sm:text-base">{board.title}</h1>;
   }
 
   async function save() {
@@ -61,7 +61,7 @@ export function BoardTitle({ board, rename, onRenamed, readOnly }: BoardTitlePro
       }}
       maxLength={80}
       aria-label="Board title"
-      className="h-10 w-[clamp(7rem,24vw,16rem)] truncate rounded-lg bg-transparent px-2 font-semibold transition-colors hover:bg-ink/5 focus:bg-surface-2 focus:outline-none"
+      className="h-10 w-full min-w-0 max-w-72 truncate rounded-lg bg-transparent px-1.5 text-sm font-semibold transition-colors hover:bg-ink/5 focus:bg-surface-2 focus-visible:outline-offset-0 sm:px-2 sm:text-base"
     />
   );
 }

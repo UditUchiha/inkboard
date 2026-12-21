@@ -1,6 +1,7 @@
 // The layout rules in AGENTS.md that a linter can't see. Run with `npm run check:structure`.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import ts from "typescript";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const SOURCE_DIRS = ["client/src", "server/src", "shared/src"];
@@ -32,7 +33,7 @@ for (const file of files) {
 
   const feature = /^client\/src\/features\/([^/]+)\/(.+)$/.exec(file);
   if (feature) {
-    const [, name, rest] = feature;
+    const [, , rest] = feature;
     const [folder] = rest.split("/");
     if (!rest.includes("/") || !FEATURE_FOLDERS.has(folder)) {
       problems.push(`${file}: a feature file belongs in components/, hooks/, lib/, constants/ or types/`);
@@ -40,12 +41,18 @@ for (const file of files) {
     if (folder === "hooks" && !path.basename(file).startsWith("use"))
       problems.push(`${file}: hooks/ holds only use* hooks`);
     if (folder === "components" && !file.endsWith(".tsx")) problems.push(`${file}: components/ holds only .tsx files`);
-    for (const [, other] of text.matchAll(/from "[./]*\/features\/([a-z-]+)\//g)) {
-      if (other !== name && name === "board") problems.push(`${file}: board can't import the ${other} feature`);
-    }
   }
-  if (APP_WIDE.some((dir) => file.startsWith(dir)) && /from "[./]*\/?features\//.test(text)) {
-    problems.push(`${file}: app-wide code can't import a feature`);
+  const isBoard = feature?.[1] === "board";
+  const isAppWide = APP_WIDE.some((dir) => file.startsWith(dir));
+  if (isBoard || isAppWide) {
+    for (const { fileName } of ts.preProcessFile(text, true, true).importedFiles) {
+      if (!fileName.startsWith(".")) continue;
+      const resolved = path.posix.join(path.posix.dirname(file), fileName);
+      const other = /^client\/src\/features\/([^/]+)/.exec(resolved)?.[1];
+      if (!other) continue;
+      if (isAppWide) problems.push(`${file}: app-wide code can't import a feature`);
+      else if (other !== "board") problems.push(`${file}: board can't import the ${other} feature`);
+    }
   }
 }
 

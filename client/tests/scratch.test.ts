@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { cleanElement } from "@inkboard/shared/element-rules";
 import type { Element, Operation } from "@inkboard/shared/types";
 import type { CreateBoardInput } from "../src/lib/api.ts";
 import type { AppSocket } from "../src/providers/SocketProvider.tsx";
 import type { ImportedBoard, ImportOptions } from "../src/features/board/lib/sync/scratchImport.ts";
+import { editableExampleDraft, editableExamplePath } from "../src/features/landing/lib/editableExamples.ts";
 
 // A stand-in for the browser's localStorage, which can be made to run out of room.
 const storage = {
@@ -21,8 +23,15 @@ const storage = {
   },
 };
 globalThis.localStorage = storage as unknown as Storage;
+const session = new Map<string, string>();
+globalThis.sessionStorage = {
+  getItem: (key: string) => session.get(key) ?? null,
+  setItem: (key: string, value: string) => session.set(key, value),
+  removeItem: (key: string) => session.delete(key),
+} as unknown as Storage;
 
-const { clearScratch, currentScratch, readScratch } = await import("../src/features/board/lib/sync/scratch.ts");
+const { captureScratch, clearScratch, currentScratch, readScratch, requestScratchSave, scratchSaveRequested } =
+  await import("../src/features/board/lib/sync/scratch.ts");
 const { importScratch } = await import("../src/features/board/lib/sync/scratchImport.ts");
 
 const rect = (id: string, extra: Record<string, unknown> = {}): Element =>
@@ -48,19 +57,96 @@ describe("reading the saved scratch board", () => {
   });
 });
 
+describe("making an editable board from a landing example", () => {
+  it("starts from a valid editable scene for every example and rejects unknown ones", () => {
+    for (const id of ["review", "classroom", "ai-signup", "ai-retro", "ai-system", "equations"] as const) {
+      const path = editableExamplePath(id);
+      const draft = editableExampleDraft(new URL(path, "https://inkboard.test").search);
+      assert.ok(draft);
+      assert.ok(draft.initial.elements.length > 0);
+      assert.ok(draft.initial.elements.every(cleanElement));
+    }
+    assert.equal(editableExampleDraft(""), undefined);
+    assert.equal(editableExampleDraft("?example=constructor"), null);
+  });
+
+  it("keeps the guest's edits, other drafts, and save intent separate", () => {
+    const review = editableExampleDraft("?example=review")!;
+    const classroom = editableExampleDraft("?example=classroom")!;
+    storage.setItem("inkboard.scratch", JSON.stringify({ title: "Unrelated drawing", elements: [rect("blank")] }));
+    storage.setItem(`inkboard.scratch.${review.id}`, JSON.stringify({ title: "My review", elements: [] }));
+
+    assert.deepEqual(currentScratch(review), { title: "My review", elements: [] });
+    assert.deepEqual(currentScratch(classroom), classroom.initial);
+    assert.equal(scratchSaveRequested(review), false);
+    requestScratchSave(review);
+    assert.equal(scratchSaveRequested(review), true);
+    assert.equal(scratchSaveRequested(classroom), false);
+    assert.deepEqual(readScratch(review), { title: "My review", elements: [] });
+
+    storage.setItem(`inkboard.scratch.${review.id}`, JSON.stringify({ title: "Edited in another tab", elements: [] }));
+    assert.equal(currentScratch(review).title, "Edited in another tab");
+
+    clearScratch(review);
+    assert.equal(scratchSaveRequested(review), false);
+    assert.deepEqual(currentScratch(review), review.initial);
+    assert.equal(currentScratch().title, "Unrelated drawing");
+    clearScratch();
+  });
+
+  it("can request a copy in this tab when browser storage is unavailable", () => {
+    const draft = editableExampleDraft("?example=ai-system")!;
+    storage.full = true;
+    try {
+      requestScratchSave(draft);
+      assert.ok(scratchSaveRequested(draft));
+      assert.deepEqual(currentScratch(draft), draft.initial);
+    } finally {
+      storage.full = false;
+      clearScratch(draft);
+    }
+  });
+
+  it("keeps changes written by another tab while the earlier draft was uploading", () => {
+    const draft = editableExampleDraft("?example=review")!;
+    const key = `inkboard.scratch.${draft.id}`;
+    storage.setItem(key, JSON.stringify({ title: "First draft", elements: [] }));
+    requestScratchSave(draft);
+    const upload = captureScratch(draft);
+    assert.equal(upload.scratch.title, "First draft");
+    storage.setItem(key, JSON.stringify({ title: "Newer draft", elements: [rect("new")] }));
+    upload.clearIfCurrent();
+    assert.equal(currentScratch(draft).title, "Newer draft");
+    assert.equal(scratchSaveRequested(draft), false);
+    captureScratch(draft).clearIfCurrent();
+    assert.equal(storage.getItem(key), null);
+  });
+});
+
 /** A socket that answers like the server: joins and ops are acknowledged, and what was sent is kept. */
-function fakeSocket({ refuseOps = false }: { refuseOps?: boolean } = {}) {
+function fakeSocket({ refuseOps = false, pendingRevision }: { refuseOps?: boolean; pendingRevision?: number } = {}) {
   const sent: [string, { op: Operation }][] = [];
+  let saved: ((value: { boardId: string; revision: number }) => void) | undefined;
   const socket = {
     connected: true,
     sent,
     timeout: () => socket,
+    on: (_event: string, listener: typeof saved) => {
+      saved = listener;
+    },
+    off: () => {
+      saved = undefined;
+    },
+    saved: (revision: number) => saved?.({ boardId: "board1", revision }),
     emit(event: string, payload: unknown, reply?: (error: Error | null, response?: unknown) => void) {
       sent.push([event, payload as { op: Operation }]);
-      reply?.(null, event === "board:op" && refuseOps ? { ok: false, reason: "tooLarge" } : { ok: true });
+      reply?.(
+        null,
+        event === "board:op" && refuseOps ? { ok: false, reason: "tooLarge" } : { ok: true, pendingRevision },
+      );
     },
   };
-  return socket as unknown as AppSocket & { sent: [string, { op: Operation }][] };
+  return socket as unknown as AppSocket & { sent: [string, { op: Operation }][]; saved: (revision: number) => void };
 }
 
 describe("saving a scratch board to an account", () => {
@@ -121,6 +207,25 @@ describe("saving a scratch board to an account", () => {
     );
     assert.equal(socket.sent.at(-1)![0], "board:leave");
   });
+
+  it("waits for the uploaded pieces to be saved before completing", async () => {
+    const socket = fakeSocket({ pendingRevision: 2 });
+    let complete = false;
+    const upload = importScratch({
+      scratch: { title: "T", elements: [big("a"), big("b")] },
+      createBoard: async () => ({ board: { id: "board1" } }),
+      socket,
+    }).then(() => {
+      complete = true;
+    });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    socket.saved(1);
+    assert.equal(complete, false);
+    assert.equal(socket.sent.at(-1)?.[0], "board:op");
+    socket.saved(2);
+    await upload;
+    assert.equal(socket.sent.at(-1)?.[0], "board:leave");
+  });
 });
 
 describe("saving a scratch board again after a try that failed", () => {
@@ -131,6 +236,8 @@ describe("saving a scratch board again after a try that failed", () => {
       connected: true,
       sent,
       timeout: () => socket,
+      on: () => {},
+      off: () => {},
       emit(event: string, payload: unknown, reply?: (error: Error | null, response?: unknown) => void) {
         sent.push([event, payload as { op: Operation }]);
         reply?.(null, event === "board:join" ? joined : { ok: true });

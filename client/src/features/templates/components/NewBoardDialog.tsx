@@ -1,4 +1,3 @@
-import clsx from "clsx";
 import { FilePlus2, LoaderCircle, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
@@ -11,14 +10,14 @@ import { BoardPreview } from "../../board/components/BoardPreview";
 import { BUILTIN_TEMPLATES } from "../lib/builtin";
 import type { BuiltinTemplate } from "../lib/builtin";
 
-type ChoiceProps = {
+interface ChoiceProps {
   title: string;
   detail?: string;
   disabled?: boolean;
   onClick: () => void;
   children?: ReactNode;
   action?: ReactNode;
-};
+}
 
 function Choice({ title, detail, disabled, onClick, children, action }: ChoiceProps) {
   return (
@@ -27,14 +26,12 @@ function Choice({ title, detail, disabled, onClick, children, action }: ChoicePr
         type="button"
         onClick={onClick}
         disabled={disabled}
-        className={clsx(
-          "block w-full overflow-hidden rounded-lg border border-rule bg-surface text-left transition-colors hover:border-ink focus-visible:border-ink disabled:opacity-60",
-        )}
+        className="flex h-full w-full flex-col overflow-hidden rounded-xl border border-rule bg-surface text-left transition-colors hover:border-signal/60 hover:bg-surface-2 focus-visible:border-signal disabled:opacity-60"
       >
-        <span className="graph-paper block [--cell:14px]">{children}</span>
-        <span className="block p-3">
-          <span className="block truncate text-sm font-semibold">{title}</span>
-          {detail && <span className="block truncate text-xs text-graphite">{detail}</span>}
+        <span className="dot-paper block w-full border-b border-rule">{children}</span>
+        <span className="block p-2.5 sm:p-3">
+          <span className="block text-sm leading-tight font-bold wrap-anywhere">{title}</span>
+          {detail && <span className="mt-1 block text-xs leading-snug text-graphite">{detail}</span>}
         </span>
       </button>
       {action}
@@ -42,7 +39,11 @@ function Choice({ title, detail, disabled, onClick, children, action }: ChoicePr
   );
 }
 
-type BuiltinChoiceProps = { template: BuiltinTemplate; disabled: boolean; onChoose: (input: CreateBoardInput) => void };
+interface BuiltinChoiceProps {
+  template: BuiltinTemplate;
+  disabled: boolean;
+  onChoose: (input: CreateBoardInput) => void;
+}
 
 function BuiltinChoice({ template, disabled, onChoose }: BuiltinChoiceProps) {
   const elements = useMemo(() => template.build(), [template]);
@@ -58,15 +59,14 @@ function BuiltinChoice({ template, disabled, onChoose }: BuiltinChoiceProps) {
   );
 }
 
-type NewBoardDialogProps = {
+interface NewBoardDialogProps {
   open: boolean;
   onClose: () => void;
   onCreate: (input: CreateBoardInput) => void;
   busy?: boolean;
-};
+}
 
 export function NewBoardDialog({ open, onClose, onCreate, busy = false }: NewBoardDialogProps) {
-  // null until the list has loaded. The `!`s below are for the type checker: no list counts as no templates.
   const [mine, setMine] = useState<TemplateSummary[] | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null); // the template Delete is waiting on a second click for
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -87,7 +87,7 @@ export function NewBoardDialog({ open, onClose, onCreate, busy = false }: NewBoa
     setDeletingId(template.id);
     try {
       await api.deleteTemplate(template.id);
-      setMine((list) => list!.filter((item) => item.id !== template.id));
+      setMine((list) => list?.filter((item) => item.id !== template.id) ?? null);
       toast.success(`Deleted the “${template.title}” template`);
     } catch (error) {
       toast.error(errorMessage(error));
@@ -98,33 +98,35 @@ export function NewBoardDialog({ open, onClose, onCreate, busy = false }: NewBoa
   }
 
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      title="Start a new board"
-      description="Begin with a blank page or a ready-made layout. You can change everything afterwards."
-      className="w-[min(46rem,calc(100vw-2rem))]"
-    >
+    <Dialog open={open} onClose={onClose} title="New board" className="w-[min(46rem,calc(100vw-2rem))]">
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => onCreate({})}
+        className="flex w-full items-center gap-3 rounded-xl border border-signal/25 bg-accent-soft px-3 py-2.5 text-left text-signal transition-colors hover:border-signal/60 disabled:opacity-60"
+      >
+        <span className="ink-panel grid size-10 shrink-0 place-items-center rounded-lg">
+          {busy ? (
+            <LoaderCircle className="size-5 motion-safe:animate-spin" aria-hidden />
+          ) : (
+            <FilePlus2 className="size-5" strokeWidth={1.7} aria-hidden />
+          )}
+        </span>
+        <span className="font-bold">Blank board</span>
+      </button>
+
+      <h3 className="mt-6 mb-2.5 text-sm font-bold">Starter templates</h3>
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <Choice title="Blank board" detail="Start from nothing" disabled={busy} onClick={() => onCreate({})}>
-          <span className="grid aspect-[16/10] place-items-center text-graphite">
-            {busy ? (
-              <LoaderCircle className="size-6 animate-spin" aria-hidden />
-            ) : (
-              <FilePlus2 className="size-7" strokeWidth={1.5} aria-hidden />
-            )}
-          </span>
-        </Choice>
         {BUILTIN_TEMPLATES.map((template) => (
           <BuiltinChoice key={template.id} template={template} disabled={busy} onChoose={onCreate} />
         ))}
       </ul>
 
-      {mine?.length! > 0 && (
+      {mine && mine.length > 0 && (
         <>
-          <h3 className="mt-6 mb-3 text-sm font-medium text-graphite">Your templates</h3>
+          <h3 className="mt-6 mb-2.5 text-sm font-bold">Your templates</h3>
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {mine!.map((template) => (
+            {mine.map((template) => (
               <Choice
                 key={template.id}
                 title={template.title}

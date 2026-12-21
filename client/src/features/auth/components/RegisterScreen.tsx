@@ -40,11 +40,14 @@ export function RegisterScreen({ next }: RegisterScreenProps) {
     }
   }
 
+  const drawingPath = savingDrawing(next) ? next : undefined;
+
   return (
     <AuthLayout
-      title={savingDrawing(next) ? "Save your board" : "Create your account"}
+      title={drawingPath ? "Save your board" : "Create your account"}
+      drawingPath={drawingPath}
       subtitle={
-        savingDrawing(next)
+        drawingPath
           ? "Create a free account to keep your drawing, open it anywhere and share it."
           : "Your name is shown to people on boards you share."
       }

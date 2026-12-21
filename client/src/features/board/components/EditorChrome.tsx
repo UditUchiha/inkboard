@@ -1,9 +1,8 @@
 import type { Dispatch, RefObject, SetStateAction } from "react";
-import type { Element as BoardElement, ElementType, FrameElement } from "@inkboard/shared/types";
+import type { Element as BoardElement, FrameElement } from "@inkboard/shared/types";
 import type { AccountUser, BoardMeta, Role } from "../../../lib/api";
-import type { Style, ToolId } from "../constants/board";
+import type { ToolId } from "../constants/board";
 import type { DialogName } from "../constants/editor";
-import type { Zone } from "../lib/elements/classroom";
 import type { Viewport } from "../lib/elements/geometry";
 import type { BoardStore } from "../lib/sync/store";
 import type { BoardSync, Peer } from "../hooks/useBoardSync";
@@ -18,7 +17,6 @@ import { BoardCornerTools } from "./BoardCornerTools";
 import { BoardHeader } from "./BoardHeader";
 import { BoardMenu } from "./BoardMenu";
 import { FollowingBanner } from "./FollowingBanner";
-import { StylePanel } from "./StylePanel";
 import { SuggestionsPanel } from "./SuggestionsPanel";
 import { ToolbarStack } from "./ToolbarStack";
 import { VersionHistory } from "./VersionHistory";
@@ -41,20 +39,14 @@ export interface EditorChromeProps {
   canAddImages: boolean;
   tool: ToolId;
   onToolChange: (tool: ToolId) => void;
-  style: Style;
-  setStyle: Dispatch<SetStateAction<Style>>;
-  selected: BoardElement | null;
-  selectedId: string | null;
-  zone: Zone;
   elements: BoardElement[];
   elementById: ReadonlyMap<string, BoardElement>;
-  panelType: ElementType | null;
   panelOpen: boolean;
   onTogglePanel: () => void;
+  inspectorId: string;
+  styleButtonRef: RefObject<HTMLButtonElement | null>;
   outlineOpen: boolean;
   onToggleOutline: () => void;
-  croppingId: string | null;
-  setCroppingId: Dispatch<SetStateAction<string | null>>;
   imageInput: RefObject<HTMLInputElement | null>;
   boardFileInput: RefObject<HTMLInputElement | null>;
   setDialog: Dispatch<SetStateAction<DialogName | null>>;
@@ -94,20 +86,14 @@ export function EditorChrome({
   canAddImages,
   tool,
   onToolChange,
-  style,
-  setStyle,
-  selected,
-  selectedId,
-  zone,
   elements,
   elementById,
-  panelType,
   panelOpen,
   onTogglePanel,
+  inspectorId,
+  styleButtonRef,
   outlineOpen,
   onToggleOutline,
-  croppingId,
-  setCroppingId,
   imageInput,
   boardFileInput,
   setDialog,
@@ -128,19 +114,60 @@ export function EditorChrome({
   onToggleFullscreen,
   onHideUi,
 }: EditorChromeProps) {
-  const { selection, insertions, classroomActions, handwriting, commands } = actions;
+  const { insertions, classroomActions, commands } = actions;
   const { review } = suggestions;
   const followed = others.find((person) => person.socketId === vp.followingId);
 
   return (
     <>
-      <BoardHeader
-        board={board}
-        user={user}
-        local={Boolean(local)}
-        readOnly={readOnly || suggesting}
-        onRenamed={(updated) => setMeta((current) => ({ ...current, ...updated }) as BoardMeta)}
-      />
+      <header className="absolute inset-x-0 top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-rule bg-surface px-2 sm:gap-4 sm:px-4">
+        <BoardHeader
+          board={board}
+          user={user}
+          local={Boolean(local)}
+          readOnly={readOnly || suggesting}
+          onRenamed={(updated) => setMeta((current) => ({ ...current, ...updated }) as BoardMeta)}
+        />
+        <BoardActions
+          people={others}
+          followingId={vp.followingId}
+          onFollow={vp.follow}
+          user={user}
+          local={local}
+          guestVersion={classroomActions.guestVersion}
+          socket={sync.socket}
+          suggestionCount={review.suggestions.length}
+          showSuggestionsButton={review.suggestions.length > 0 || board.linkAccess === "suggest"}
+          suggestionsOpen={linked.suggestionsOpen}
+          onToggleSuggestions={linked.toggleSuggestions}
+          onShare={() => setDialog("share")}
+        >
+          <BoardMenu
+            user={user}
+            local={local}
+            readOnly={readOnly || suggesting || student}
+            isMember={isMember}
+            commentsEnabled={commentsEnabled}
+            showComments={comments.showComments}
+            isEmpty={elements.length === 0}
+            canPresent={presenting.slides.length > 0}
+            onPresent={presenting.startPresenting}
+            canReplay={linked.canReplay}
+            onReplay={() => linked.setReplayOpen(true)}
+            onExport={commands.exportAs}
+            onImportFile={() => boardFileInput.current?.click()}
+            onImportMermaid={() => setDialog("mermaid")}
+            onCopy={commands.makeCopy}
+            onHistory={linked.openHistory}
+            onTemplate={() => setDialog("template")}
+            onToggleComments={() => comments.setShowComments((shown) => !shown)}
+            onShortcuts={() => setDialog("shortcuts")}
+            onHideUi={onHideUi}
+            onClear={() => setDialog("clear")}
+          />
+        </BoardActions>
+      </header>
+
       <ToolbarStack
         sync={sync}
         boardId={board.id}
@@ -157,53 +184,16 @@ export function EditorChrome({
         onAddImage={canAddImages ? () => imageInput.current?.click() : undefined}
         onAddEquation={insertions.addEquation}
         onAiDraw={student ? undefined : () => setDialog("ai")}
+        onShortcuts={() => setDialog("shortcuts")}
         elements={elements}
         elementById={elementById}
         classroom={classroom}
         classroomOn={classroomOn}
         myFrameName={myFrame ? myFrame.name || "Untitled frame" : null}
         onGoToMyFrame={classroomActions.goToMyFrame}
-      />
-      <BoardActions
-        people={others}
-        followingId={vp.followingId}
-        onFollow={vp.follow}
-        user={user}
-        local={local}
-        guestVersion={classroomActions.guestVersion}
-        socket={sync.socket}
-        suggestionCount={review.suggestions.length}
-        showSuggestionsButton={review.suggestions.length > 0 || board.linkAccess === "suggest"}
-        suggestionsOpen={linked.suggestionsOpen}
-        onToggleSuggestions={linked.toggleSuggestions}
-        onShare={() => setDialog("share")}
       >
-        <BoardMenu
-          user={user}
-          local={local}
-          readOnly={readOnly || suggesting || student}
-          isMember={isMember}
-          commentsEnabled={commentsEnabled}
-          showComments={comments.showComments}
-          isEmpty={elements.length === 0}
-          canPresent={presenting.slides.length > 0}
-          onPresent={presenting.startPresenting}
-          canReplay={linked.canReplay}
-          onReplay={() => linked.setReplayOpen(true)}
-          onExport={commands.exportAs}
-          onImportFile={() => boardFileInput.current?.click()}
-          onImportMermaid={() => setDialog("mermaid")}
-          onCopy={commands.makeCopy}
-          onHistory={linked.openHistory}
-          onTemplate={() => setDialog("template")}
-          onToggleComments={() => comments.setShowComments((shown) => !shown)}
-          onShortcuts={() => setDialog("shortcuts")}
-          onHideUi={onHideUi}
-          onClear={() => setDialog("clear")}
-        />
-      </BoardActions>
-
-      {followed && <FollowingBanner name={followed.name} onStop={vp.stopFollowing} />}
+        {followed && <FollowingBanner name={followed.name} onStop={vp.stopFollowing} />}
+      </ToolbarStack>
       {linked.historyOpen && isMember && (
         <VersionHistory boardId={board.id} onClose={() => linked.setHistoryOpen(false)} />
       )}
@@ -223,31 +213,6 @@ export function EditorChrome({
           onClose={() => linked.setSuggestionsOpen(false)}
         />
       )}
-      {panelType && (
-        <StylePanel
-          store={store}
-          type={panelType}
-          tool={tool}
-          style={style}
-          setStyle={setStyle}
-          selected={selected}
-          zone={zone}
-          open={panelOpen}
-          stackMoves={selection.stackMoves}
-          cropping={croppingId !== null}
-          onToggleCrop={() => setCroppingId((id) => (id ? null : selectedId))}
-          onUncrop={selection.uncropSelected}
-          onDuplicate={selection.duplicateSelected}
-          onDelete={selection.deleteSelected}
-          onMove={selection.moveSelected}
-          onConvertToEquation={handwriting.convertToEquation}
-          isMember={isMember}
-          local={Boolean(local)}
-          classroom={classroom}
-          onReleaseFrame={(frameId) => void classroomActions.releaseFrame(frameId)}
-          onCopyFrame={classroomActions.copyFrameForClass}
-        />
-      )}
       <ViewControls
         store={store}
         readOnly={readOnly}
@@ -258,9 +223,11 @@ export function EditorChrome({
         onZoomBy={vp.zoomBy}
         onResetZoom={vp.resetZoom}
         onFit={vp.fitToScreen}
-        showStyleButton={Boolean(panelType)}
+        showStyleButton={!readOnly}
         styleOpen={panelOpen}
         onToggleStyle={onTogglePanel}
+        inspectorId={inspectorId}
+        styleButtonRef={styleButtonRef}
         outlineOpen={outlineOpen}
         onToggleOutline={onToggleOutline}
         fullscreen={fullscreen}

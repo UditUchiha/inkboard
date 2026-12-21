@@ -6,6 +6,7 @@ import { useElementSize } from "../../../hooks/useElementSize";
 import { createElement } from "../../board/lib/elements/elements";
 import { loadCanvasFonts, renderScene } from "../../board/lib/render/renderer";
 import { circleStroke, COLLABORATORS, DEMO_ELEMENTS, SCENE_HEIGHT, SCENE_WIDTH } from "../lib/demoScene";
+import { DemoFrame } from "./DemoFrame";
 import { SceneCursor } from "./SceneCursor";
 
 const [MAYA, SAM] = COLLABORATORS;
@@ -17,7 +18,7 @@ const VISITOR_STYLE = { stroke: "#16213a", penSize: 6 };
 const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function loopElement(count: number): PenElement {
-  return { id: "maya-loop", type: "pen", pressure: false, stroke: "#e03131", penSize: 5, points: LOOP.slice(0, count) };
+  return { id: "maya-loop", type: "pen", pressure: false, stroke: "#7450d5", penSize: 4, points: LOOP.slice(0, count) };
 }
 
 export default function DemoBoard() {
@@ -123,13 +124,25 @@ export default function DemoBoard() {
   };
 
   const tip = LOOP[loopCount - 1];
-  const mayaAt = progress < 1 ? { x: tip[0] + 4, y: tip[1] + 2 } : { x: 520, y: 360 };
+  const mayaAt = progress < 1 ? { x: tip[0] + 4, y: tip[1] + 2 } : { x: 514, y: 288 };
 
   return (
-    <figure className="m-0">
+    <DemoFrame
+      action={
+        doodles.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setDoodles([])}
+            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-medium text-signal hover:bg-accent-soft"
+          >
+            <RotateCcw className="size-3.5" aria-hidden /> Clear my drawing
+          </button>
+        )
+      }
+    >
       <div
         ref={containerRef}
-        className="graph-paper relative overflow-hidden rounded-xl border border-rule [--cell:20px]"
+        className="dot-paper relative overflow-hidden"
         style={{ aspectRatio: `${SCENE_WIDTH} / ${SCENE_HEIGHT}` }}
       >
         <canvas
@@ -152,18 +165,6 @@ export default function DemoBoard() {
           </div>
         )}
       </div>
-      <figcaption className="mt-3 flex items-center justify-between gap-3 text-sm text-graphite">
-        <span>This board is live. Draw anywhere on it.</span>
-        {doodles.length > 0 && (
-          <button
-            type="button"
-            onClick={() => setDoodles([])}
-            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-medium text-ink hover:bg-ink/6"
-          >
-            <RotateCcw className="size-3.5" aria-hidden /> Clear my drawing
-          </button>
-        )}
-      </figcaption>
-    </figure>
+    </DemoFrame>
   );
 }

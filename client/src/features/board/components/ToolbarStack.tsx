@@ -1,4 +1,5 @@
 import type { Element as BoardElement } from "@inkboard/shared/types";
+import type { ReactNode } from "react";
 import { useLocation } from "react-router";
 import { api } from "../../../lib/api";
 import type { AccountUser, Role } from "../../../lib/api";
@@ -28,12 +29,14 @@ export interface ToolbarStackProps {
   onAddImage?: (() => void) | undefined;
   onAddEquation: () => void;
   onAiDraw?: (() => void) | undefined;
+  onShortcuts: () => void;
   elements: BoardElement[];
   elementById: ReadonlyMap<string, BoardElement>;
   classroom: BoardSync["classroom"];
   classroomOn: boolean;
   myFrameName: string | null;
   onGoToMyFrame: () => void;
+  children?: ReactNode;
 }
 
 // Tools: top centre on wide screens, bottom on phones.
@@ -53,17 +56,19 @@ export function ToolbarStack({
   onAddImage,
   onAddEquation,
   onAiDraw,
+  onShortcuts,
   elements,
   elementById,
   classroom,
   classroomOn,
   myFrameName,
   onGoToMyFrame,
+  children,
 }: ToolbarStackProps) {
   const location = useLocation();
 
   return (
-    <div className="absolute inset-x-3 bottom-3 flex flex-col-reverse items-center gap-2 md:inset-x-auto md:top-3 md:bottom-auto md:left-1/2 md:-translate-x-1/2 md:flex-col">
+    <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex flex-col-reverse items-center gap-2 px-3 *:pointer-events-auto md:top-17 md:bottom-auto md:flex-col">
       {readOnly ? (
         <ViewOnlyNotice
           signedIn={Boolean(user)}
@@ -79,9 +84,9 @@ export function ToolbarStack({
           onAddImage={onAddImage}
           onAddEquation={onAddEquation}
           onAiDraw={onAiDraw}
+          onShortcuts={onShortcuts}
           withComments={canComment}
           withoutFrames={student}
-          className="max-md:max-w-full max-md:overflow-x-auto"
         />
       )}
       {classroomOn && isMember && (
@@ -113,6 +118,7 @@ export function ToolbarStack({
           onClear={() => sync.vote({ action: "clear" })}
         />
       )}
+      {children}
     </div>
   );
 }

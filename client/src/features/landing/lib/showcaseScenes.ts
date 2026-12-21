@@ -1,12 +1,12 @@
 import type { FrameElement, ShapeElement, StickyElement, TextElement } from "@inkboard/shared/types";
+import { COLLABORATORS } from "./demoScene";
 import { arcPoints, polyline, wobbly } from "./showcase";
 import type { Person, Scene, Step } from "./showcase";
 
 const INK = "#16213a";
 const SOFT = "#5e6676";
 
-export const MAYA: Person = { name: "Maya", color: "#c2410c" };
-export const SAM: Person = { name: "Sam", color: "#1971c2" };
+export const [MAYA, SAM]: [Person, Person] = COLLABORATORS;
 const AVA: Person = { name: "Ava", color: "#c2410c" };
 const BEN: Person = { name: "Ben", color: "#1971c2" };
 const CHEN: Person = { name: "Chen", color: "#2f9e44" };
@@ -75,10 +75,11 @@ const labelled = (at: number, box: ShapeElement, label: string, dx: number): Ste
 // One step every beat, so the drawing visibly builds up as an answer streams in.
 const BEAT = 420;
 
-export type Prompt = { prompt: string; scene: Scene };
+type Prompt = { title: string; prompt: string; scene: Scene };
 
-export const AI_PROMPTS: Prompt[] = [
-  {
+export const AI_PROMPTS = {
+  "ai-signup": {
+    title: "Signup flow",
     prompt: "A signup flow with email verification",
     scene: {
       duration: BEAT * 8,
@@ -97,7 +98,8 @@ export const AI_PROMPTS: Prompt[] = [
       ],
     },
   },
-  {
+  "ai-retro": {
+    title: "Team retrospective",
     prompt: "A retro board with three columns",
     scene: {
       duration: BEAT * 7,
@@ -114,7 +116,8 @@ export const AI_PROMPTS: Prompt[] = [
       ],
     },
   },
-  {
+  "ai-system": {
+    title: "System diagram",
     prompt: "Browser, API and database, with a cache",
     scene: {
       duration: BEAT * 7,
@@ -129,11 +132,13 @@ export const AI_PROMPTS: Prompt[] = [
       ],
     },
   },
-];
+} satisfies Record<string, Prompt>;
 
 export const SUGGEST_SCENE: Scene = {
   duration: 4200,
   steps: [
+    { at: 0, add: text("review-title", 35, 42, "Launch review", 40) },
+    { at: 0, add: text("review-question", 37, 91, "Where do we test with users?", 25, SOFT) },
     ...labelled(0, shape("idea", "rectangle", 36, 150, 170, 220, "#a5d8ff"), "Idea", 42),
     { at: 0, add: shape("i1", "arrow", 182, 185, 224, 185) },
     ...labelled(0, shape("proto", "rectangle", 236, 150, 400, 220, "#a5d8ff"), "Prototype", 36),
@@ -143,13 +148,13 @@ export const SUGGEST_SCENE: Scene = {
     { at: 1000, suggest: shape("test", "rectangle", 236, 272, 400, 340, "#ffec99"), by: MAYA },
     { at: 1000, suggest: text("test-label", 268, 292, "User test"), by: MAYA },
     { at: 1300, suggest: shape("i3", "arrow", 318, 232, 318, 260), by: MAYA },
-    { at: 1300, note: "Maya suggested a step. Nothing has changed yet." },
+    { at: 1300, note: "Maya suggests a user test." },
     { at: 2200, cursor: { by: SAM, x: 560, y: 300 } },
     { at: 3000, cursor: { by: SAM, x: 410, y: 300 } },
     { at: 3400, accept: "test" },
     { at: 3400, accept: "test-label" },
     { at: 3400, accept: "i3" },
-    { at: 3400, note: "You accepted it. Now it's on everyone's board." },
+    { at: 3400, note: "The accepted suggestion becomes part of the board." },
   ],
 };
 

@@ -9,7 +9,7 @@ import type { FrameElement, StickyElement } from "@inkboard/shared/types";
   }),
 };
 
-const { copyOffset } = await import("../src/features/board/lib/elements/placement.ts");
+const { copyOffset, fitEditorViewport } = await import("../src/features/board/lib/elements/placement.ts");
 const { copyGroup } = await import("../src/features/board/lib/elements/connectors.ts");
 const { getSceneBounds } = await import("../src/features/board/lib/elements/elements.ts");
 const { rectsOverlap } = await import("../src/features/board/lib/elements/geometry.ts");
@@ -74,5 +74,20 @@ describe("bringing an element into view", () => {
     const next = viewToReveal(viewport, size, { x: 1000, y: 1000, width: 100, height: 60 });
     assert.equal(next.zoom, 2);
     assert.deepEqual([next.x, next.y], [200 - 1050, 150 - 1030]);
+  });
+});
+
+describe("fitting the drawing around the editor controls", () => {
+  it("keeps the drawing between the title and the view controls at desktop and phone sizes", () => {
+    const bounds = { x: -200, y: 120, width: 350, height: 900 };
+    for (const { width, height, top, bottom } of [
+      { width: 1184, height: 960, top: 136, bottom: 64 },
+      { width: 390, height: 844, top: 56, bottom: 164 },
+    ]) {
+      const view = fitEditorViewport(bounds, { width, height }, 2);
+      assert.ok((bounds.y + view.y) * view.zoom >= top);
+      assert.ok((bounds.y + bounds.height + view.y) * view.zoom <= height - bottom);
+      assert.ok(view.zoom <= 2);
+    }
   });
 });

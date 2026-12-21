@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { PenLine } from "lucide-react";
 import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { BoardCrashed, ErrorBoundary } from "../../../components/ErrorBoundary";
 import type { AccountUser, BoardMeta } from "../../../lib/api";
@@ -21,6 +22,7 @@ import { useFullscreen } from "../hooks/useFullscreen";
 import { useOtherPeople } from "../hooks/useOtherPeople";
 import { usePresenting } from "../hooks/usePresenting";
 import { useSuggestionsUi } from "../hooks/useSuggestionsUi";
+import { useStyleInspector } from "../hooks/useStyleInspector";
 import { useUndoToast } from "../hooks/useUndoToast";
 import { useVotingTool } from "../hooks/useVotingTool";
 import { BoardCanvas } from "./BoardCanvas";
@@ -34,6 +36,7 @@ import { Presenter } from "./Presenter";
 import { RemoteCursors } from "./RemoteCursors";
 import { ReplayPlayer } from "./ReplayPlayer";
 import { SelectionAnnouncer } from "./SelectionAnnouncer";
+import { StyleInspector } from "./StyleInspector";
 import { styleTarget } from "./StylePanel";
 
 // The canvas only redraws when its own props change, not for every pointer or cursor message elsewhere.
@@ -44,11 +47,12 @@ export interface BoardEditorProps {
   sync: BoardSync & { unsaved?: boolean };
   user: AccountUser | null;
   local?: { onSave: () => void } | null;
+  initialTool?: ToolId;
 }
 
 // `local` is a guest's scratch board in the browser: no server, so sharing, history and comments give way to "Save
 // board".
-export function BoardEditor({ store, sync, user, local = null }: BoardEditorProps) {
+export function BoardEditor({ store, sync, user, local = null, initialTool = "pen" }: BoardEditorProps) {
   const { elements, canUndo, canRedo } = useBoardSnapshot(store);
   // The cast: the editor is only shown once the board's details are there (a scratch board has them from the start).
   const { meta: board, setMeta, role } = sync as BoardSync & { meta: BoardMeta };
@@ -62,11 +66,10 @@ export function BoardEditor({ store, sync, user, local = null }: BoardEditorProp
   const canComment = commentsEnabled;
   const selfId = user?.id ?? getGuest().id;
 
-  const [tool, setTool] = useState<ToolId>("pen");
+  const [tool, setTool] = useState(initialTool);
   const [style, setStyle] = useState(DEFAULT_STYLE);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [spacePressed, setSpacePressed] = useState(false);
-  const [panelOpen, setPanelOpen] = useState(false);
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [dialog, setDialog] = useState<DialogName | null>(null);
   const [uiHidden, setUiHidden] = useState(false);
@@ -83,6 +86,7 @@ export function BoardEditor({ store, sync, user, local = null }: BoardEditorProp
 
   const vp = useEditorViewport(store, sync);
   const { viewport, canvasSize, changeViewport } = vp;
+  const inspector = useStyleInspector(store, selectedId, vp);
   const linked = useLinkedPanels({ role, isMember, local: Boolean(local), board, setDialog });
   const selected = selectedId ? (store.getElement(selectedId) ?? null) : null;
   const elementById = useMemo(() => new Map(elements.map((element) => [element.id, element])), [elements]);
@@ -187,65 +191,61 @@ export function BoardEditor({ store, sync, user, local = null }: BoardEditorProp
   });
 
   const panelType = readOnly || (selected && !canChange(selected, zone)) ? null : styleTarget(tool, selected);
+  const showInspector = inspector.open && !readOnly && !uiHidden && !presenting;
   const others = useOtherPeople(sync, selfId);
 
   return (
-    <div className={clsx("fixed inset-0 overflow-hidden select-none", presenting && "laser-pointer")}>
-      <ErrorBoundary fallback={BoardCrashed}>
-        <MemoBoardCanvas
-          store={store}
-          tool={presenting || (readOnly && tool !== "comment" && tool !== "vote") ? "hand" : tool}
-          style={style}
-          viewport={viewport}
-          onViewportChange={changeViewport}
-          // A student's selection of what they can't change (picked from the outline) has no handles to drag.
-          selectedId={selected && !canChange(selected, zone) ? null : selectedId}
-          onSelect={setSelectedId}
-          connectTargetId={connect.connectTo?.id}
-          editingId={text.editing?.element.id}
-          onEditText={text.editText}
-          spacePressed={spacePressed}
-          onCursorMove={presenting ? sendLaser : sync.sendCursor}
-          onSizeChange={vp.setCanvasSize}
-          onPlaceComment={comments.placeComment}
-          onVote={castVote}
-          onFrameDrawn={selectElement}
-          zone={zone}
-          onOutsideZone={classroomActions.pressOutsideZone}
-          frameClaims={frameClaims}
-          suggestions={suggestions.suggestionLayer}
-          croppingId={croppingId}
-        />
-      </ErrorBoundary>
+    <div
+      className={clsx(
+        "fixed inset-0 flex flex-col overflow-hidden select-none min-[1152px]:flex-row",
+        presenting && "laser-pointer",
+      )}
+    >
+      <div className="relative @container/editor min-h-0 min-w-0 flex-1">
+        <div className="absolute inset-0 overflow-hidden">
+          <ErrorBoundary fallback={BoardCrashed}>
+            <MemoBoardCanvas
+              store={store}
+              tool={presenting || (readOnly && tool !== "comment" && tool !== "vote") ? "hand" : tool}
+              style={style}
+              viewport={viewport}
+              onViewportChange={changeViewport}
+              // A student's selection of what they can't change (picked from the outline) has no handles to drag.
+              selectedId={selected && !canChange(selected, zone) ? null : selectedId}
+              onSelect={setSelectedId}
+              connectTargetId={connect.connectTo?.id}
+              editingId={text.editing?.element.id}
+              onEditText={text.editText}
+              spacePressed={spacePressed}
+              onCursorMove={presenting ? sendLaser : sync.sendCursor}
+              onSizeChange={inspector.onCanvasResize}
+              onPlaceComment={comments.placeComment}
+              onVote={castVote}
+              onFrameDrawn={selectElement}
+              zone={zone}
+              onOutsideZone={classroomActions.pressOutsideZone}
+              frameClaims={frameClaims}
+              suggestions={suggestions.suggestionLayer}
+              croppingId={croppingId}
+            />
+          </ErrorBoundary>
 
-      <FileInputs
-        boardFileRef={boardFileInput}
-        imageRef={fileInput}
-        onBoardFile={importBoardFile}
-        onImages={addImages}
-      />
-      <ElementList
-        elements={elements}
-        selectedId={selectedId}
-        onSelect={selectElement}
-        open={outlineOpen && !presenting && !uiHidden}
-        onOpenChange={setOutlineOpen}
-      />
-      <SelectionAnnouncer
-        selected={selected}
-        connectTo={connect.connectTo}
-        connectIndex={connect.connectIndex}
-        connectCount={connect.connectOptions.length}
-        getElement={getElement}
-      />
-      <RemoteCursors cursors={sync.cursors} peers={sync.peers} viewport={viewport} />
+          {elements.length === 0 &&
+            tool === "pen" &&
+            !readOnly &&
+            !suggesting &&
+            !classroomOn &&
+            !uiHidden &&
+            !presenting && (
+              <div className="pointer-events-none absolute top-1/2 left-1/2 w-max max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 text-center text-graphite [@media(max-height:440px)]:hidden">
+                <PenLine className="mx-auto mb-3 size-6 text-signal" strokeWidth={1.6} aria-hidden />
+                <p className="text-lg font-semibold text-ink">Start with a stroke</p>
+                <p className="mt-1 text-sm">Draw on the canvas or choose another tool.</p>
+              </div>
+            )}
 
-      {/* While presenting, only the board and the presenter's bar: everything else comes back after. */}
-      {shownFrame ? (
-        <Presenter slides={slides} index={slides.indexOf(shownFrame)} onIndex={setSlide} onExit={stopPresenting} />
-      ) : (
-        !presenting && (
-          <>
+          <RemoteCursors cursors={sync.cursors} peers={sync.peers} viewport={viewport} />
+          {!presenting && (
             <BoardOverlays
               sync={sync}
               elements={elements}
@@ -261,63 +261,102 @@ export function BoardEditor({ store, sync, user, local = null }: BoardEditorProp
               text={text}
               getElement={getElement}
             />
-            {uiHidden ? (
-              <HiddenUiPill onShow={() => setUiHidden(false)} />
-            ) : (
-              <EditorChrome
-                store={store}
-                sync={sync}
-                board={board}
-                setMeta={setMeta}
-                user={user}
-                local={local}
-                role={role}
-                readOnly={readOnly}
-                suggesting={suggesting}
-                student={student}
-                isMember={isMember}
-                canComment={canComment}
-                commentsEnabled={commentsEnabled}
-                canAddImages={canAddImages}
-                tool={tool}
-                onToolChange={changeTool}
-                style={style}
-                setStyle={setStyle}
-                selected={selected}
-                selectedId={selectedId}
-                zone={zone}
-                elements={elements}
-                elementById={elementById}
-                panelType={panelType}
-                panelOpen={panelOpen}
-                onTogglePanel={() => setPanelOpen((open) => !open)}
-                outlineOpen={outlineOpen}
-                onToggleOutline={() => setOutlineOpen((open) => !open)}
-                croppingId={croppingId}
-                setCroppingId={setCroppingId}
-                imageInput={fileInput}
-                boardFileInput={boardFileInput}
-                setDialog={setDialog}
-                classroom={classroom}
-                classroomOn={classroomOn}
-                myFrame={myFrame}
-                canUndo={canUndo}
-                canRedo={canRedo}
-                viewport={viewport}
-                vp={vp}
-                others={others}
-                comments={comments}
-                suggestions={suggestions}
-                linked={linked}
-                presenting={slideshow}
-                actions={actions}
-                fullscreen={fullscreen}
-                onToggleFullscreen={toggleFullscreen}
-                onHideUi={() => setUiHidden(true)}
-              />
-            )}
-          </>
-        )
+          )}
+        </div>
+
+        <FileInputs
+          boardFileRef={boardFileInput}
+          imageRef={fileInput}
+          onBoardFile={importBoardFile}
+          onImages={addImages}
+        />
+        <ElementList
+          elements={elements}
+          selectedId={selectedId}
+          onSelect={selectElement}
+          open={outlineOpen && !presenting && !uiHidden}
+          onOpenChange={setOutlineOpen}
+        />
+        <SelectionAnnouncer
+          selected={selected}
+          connectTo={connect.connectTo}
+          connectIndex={connect.connectIndex}
+          connectCount={connect.connectOptions.length}
+          getElement={getElement}
+        />
+
+        {/* While presenting, only the board and the presenter's bar: everything else comes back after. */}
+        {shownFrame && (
+          <Presenter slides={slides} index={slides.indexOf(shownFrame)} onIndex={setSlide} onExit={stopPresenting} />
+        )}
+        {!presenting && uiHidden && <HiddenUiPill onShow={() => setUiHidden(false)} />}
+        {!presenting && !uiHidden && (
+          <EditorChrome
+            store={store}
+            sync={sync}
+            board={board}
+            setMeta={setMeta}
+            user={user}
+            local={local}
+            role={role}
+            readOnly={readOnly}
+            suggesting={suggesting}
+            student={student}
+            isMember={isMember}
+            canComment={canComment}
+            commentsEnabled={commentsEnabled}
+            canAddImages={canAddImages}
+            tool={tool}
+            onToolChange={changeTool}
+            elements={elements}
+            elementById={elementById}
+            panelOpen={showInspector}
+            onTogglePanel={inspector.toggle}
+            inspectorId={inspector.id}
+            styleButtonRef={inspector.button}
+            outlineOpen={outlineOpen}
+            onToggleOutline={() => setOutlineOpen((open) => !open)}
+            imageInput={fileInput}
+            boardFileInput={boardFileInput}
+            setDialog={setDialog}
+            classroom={classroom}
+            classroomOn={classroomOn}
+            myFrame={myFrame}
+            canUndo={canUndo}
+            canRedo={canRedo}
+            viewport={viewport}
+            vp={vp}
+            others={others}
+            comments={comments}
+            suggestions={suggestions}
+            linked={linked}
+            presenting={slideshow}
+            actions={actions}
+            fullscreen={fullscreen}
+            onToggleFullscreen={toggleFullscreen}
+            onHideUi={() => setUiHidden(true)}
+          />
+        )}
+      </div>
+
+      {showInspector && (
+        <StyleInspector
+          id={inspector.id}
+          onClose={inspector.close}
+          store={store}
+          panelType={panelType}
+          tool={tool}
+          style={style}
+          setStyle={setStyle}
+          selected={selected}
+          zone={zone}
+          actions={actions}
+          cropping={croppingId !== null}
+          onToggleCrop={() => setCroppingId((id) => (id ? null : selectedId))}
+          isMember={isMember}
+          local={Boolean(local)}
+          classroom={classroom}
+        />
       )}
 
       {linked.replayOpen && !local && (

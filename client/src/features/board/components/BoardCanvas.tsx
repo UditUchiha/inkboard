@@ -188,7 +188,11 @@ export function BoardCanvas({
   else if (tool === "eraser") cursor = ERASER_CURSOR;
 
   return (
-    <div ref={containerRef} className="graph-paper absolute inset-0" style={gridStyle(viewport)}>
+    <div
+      ref={containerRef}
+      className="graph-paper absolute inset-0 not-dark:bg-[color-mix(in_oklab,var(--paper),var(--surface)_55%)] not-dark:[--grid-major:color-mix(in_oklab,var(--rule),var(--surface)_38%)]"
+      style={gridStyle(viewport)}
+    >
       <canvas
         ref={canvasRef}
         className="absolute inset-0 h-full w-full touch-none"

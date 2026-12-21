@@ -1,8 +1,9 @@
 import { MAX_ALT_LENGTH } from "@inkboard/shared/element-rules";
 import type { ElementType, Font, ImageCrop, StackMove } from "@inkboard/shared/types";
 import clsx from "clsx";
-import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Ban, CopyPlus, Crop, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Ban, CopyPlus, Crop, Pencil, Trash2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { useId } from "react";
 import type { ReactNode } from "react";
 import {
   FILL_COLORS,
@@ -42,12 +43,14 @@ export type PanelValues = Partial<Settings> & {
 };
 
 export interface PropertiesPanelProps {
+  title: string;
   type: ElementType;
   values: PanelValues;
   onChange: (...change: StyleChange) => void;
   selection: boolean;
   onDuplicate: () => void;
   onDelete: () => void;
+  onEditText?: (() => void) | undefined;
   stackMoves?: Partial<Record<StackMove, boolean>>;
   onMove: (where: StackMove) => void;
   cropping?: boolean;
@@ -57,12 +60,14 @@ export interface PropertiesPanelProps {
 }
 
 export function PropertiesPanel({
+  title,
   type,
   values,
   onChange,
   selection,
   onDuplicate,
   onDelete,
+  onEditText,
   stackMoves = {},
   onMove,
   children,
@@ -70,13 +75,26 @@ export function PropertiesPanel({
   onToggleCrop,
   onUncrop,
 }: PropertiesPanelProps) {
+  const titleId = useId();
   const controls = STYLE_CONTROLS[type] ?? [];
 
   return (
-    <aside
-      aria-label={selection ? "Selected element" : "Tool style"}
-      className="floating-panel grid max-h-[calc(100dvh-10rem)] w-60 gap-5 overflow-y-auto rounded-xl p-4"
-    >
+    <section aria-labelledby={titleId} className="grid gap-4 p-4">
+      <div className="grid min-w-0 gap-2.5 border-b border-rule pb-3">
+        <h3 id={titleId} className="truncate text-sm leading-5 font-semibold" title={title}>
+          {title}
+        </h3>
+        {onEditText && (
+          <button
+            type="button"
+            onClick={onEditText}
+            className="flex min-h-8 items-center justify-center gap-1.5 rounded-lg bg-accent-soft px-2 text-sm font-semibold text-signal transition-colors hover:bg-accent hover:text-on-accent"
+          >
+            <Pencil className="size-3.5" aria-hidden />
+            {type === "arrow" || type === "line" ? "Edit label" : "Edit text"}
+          </button>
+        )}
+      </div>
       {controls.includes("name") && (
         <label className="grid gap-2">
           <span className="text-xs font-medium text-graphite">Name</span>
@@ -323,6 +341,6 @@ export function PropertiesPanel({
           {children}
         </div>
       )}
-    </aside>
+    </section>
   );
 }

@@ -23,7 +23,8 @@ export function useBoards() {
   const [trash, setTrash] = useState<BoardSummary[] | undefined>([]);
   const [loadError, setLoadError] = useState("");
   const previews = useRef(new Map<string, { updatedAt: string; preview: BoardElement[] | undefined }>());
-  const asked = useRef(new Set<string>()); // preview keys (board id and version) whose preview is on its way
+  const requested = useRef(new Map<string, BoardSummary>());
+  const loadingPreviews = useRef(false);
 
   const withKnownPreview = (board: BoardSummary) => {
     const known = previews.current.get(board.id);
@@ -57,30 +58,36 @@ export function useBoards() {
     [],
   );
 
-  const loadPreviews = useCallback(async (wanted: BoardSummary[]) => {
-    const todo = wanted.filter((board) => !board.preview && !asked.current.has(previewKey(board)));
-    for (const board of todo) asked.current.add(previewKey(board));
-    for (let start = 0; start < todo.length; start += PREVIEW_BATCH) {
-      const batch = todo.slice(start, start + PREVIEW_BATCH);
-      try {
-        const { previews: found } = await api.boardPreviews(batch.map((board) => board.id));
-        // A board the server sent nothing for (gone, or no longer open to this person) just draws as empty.
-        const byKey = new Map(batch.map((board) => [previewKey(board), found[board.id] ?? []]));
-        for (const board of batch) {
-          // An answer that comes back late mustn't replace the preview of a newer version.
-          const known = previews.current.get(board.id);
-          if (known && new Date(known.updatedAt) > new Date(board.updatedAt)) continue;
-          previews.current.set(board.id, { updatedAt: board.updatedAt, preview: byKey.get(previewKey(board)) });
+  const loadPreview = useCallback((board: BoardSummary) => {
+    const key = previewKey(board);
+    const known = previews.current.get(board.id);
+    if (board.preview || known?.updatedAt === board.updatedAt || requested.current.has(key)) return;
+    requested.current.set(key, board);
+    if (loadingPreviews.current) return;
+    loadingPreviews.current = true;
+    // Intersection callbacks for a row can arrive together, so batch before starting the request.
+    queueMicrotask(async () => {
+      while (requested.current.size > 0) {
+        const batch = [...requested.current.values()].slice(0, PREVIEW_BATCH);
+        try {
+          const { previews: found } = await api.boardPreviews(batch.map((item) => item.id));
+          const byKey = new Map(batch.map((item) => [previewKey(item), found[item.id] ?? []]));
+          for (const item of batch) {
+            const current = previews.current.get(item.id);
+            if (current && new Date(current.updatedAt) > new Date(item.updatedAt)) continue;
+            previews.current.set(item.id, { updatedAt: item.updatedAt, preview: byKey.get(previewKey(item)) });
+          }
+          setBoards((list) => fillPreviews(list, byKey));
+          setTrash((list) => fillPreviews(list, byKey));
+        } catch {
+          // A card can request its preview again when it renders.
+        } finally {
+          for (const item of batch) requested.current.delete(previewKey(item));
         }
-        setBoards((list) => fillPreviews(list, byKey));
-        setTrash((list) => fillPreviews(list, byKey));
-      } catch {
-        // The cards stay blank; asking again (the next refresh) tries once more.
-      } finally {
-        for (const board of batch) asked.current.delete(previewKey(board));
       }
-    }
+      loadingPreviews.current = false;
+    });
   }, []);
 
-  return { boards, trash, loadError, patch, drop, refresh, loadPreviews };
+  return { boards, trash, loadError, patch, drop, refresh, loadPreview };
 }

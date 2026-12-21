@@ -2,12 +2,12 @@ import { commitPlan } from "@inkboard/shared/board-merge";
 import { inStackOrder } from "@inkboard/shared/board-order";
 import { withDefaults } from "@inkboard/shared/element-rules";
 import { MAX_REMOVALS_REMEMBERED } from "@inkboard/shared/limits";
-import type { RemovedStamp } from "@inkboard/shared/socket";
+import type { RemovedStamp, SavedMessage } from "@inkboard/shared/socket";
 import type { Effect, Element, Plan, Stamp, Tombstone, Tombstones } from "@inkboard/shared/types";
 import mongoose from "mongoose";
 import { Board } from "../models/board.model.ts";
 import type { ObjectIdLike } from "../services/boards.ts";
-import { diffElements, hasReplay, recordStep, REPLAY_LIMITS } from "../services/replay.ts";
+import { diffElements, recordStep, replayBaseline, REPLAY_LIMITS } from "../services/replay.ts";
 import { lastVersionTime, recordVersion } from "../services/versions.ts";
 import { readClassroom, savedClassroom } from "./classroom.ts";
 import type { ClassroomState } from "./classroom.ts";
@@ -54,6 +54,8 @@ export interface Session {
   facilitationDirty: boolean;
   // changes not saved yet, the save (or its retry) that's due, and the save in progress
   dirty: boolean;
+  revision: number;
+  savedRevision: number;
   timer: ReturnType<typeof setTimeout> | null;
   saving: Promise<void> | null;
   closing: boolean;
@@ -61,9 +63,10 @@ export interface Session {
   // null until the lookup in openSession finishes; skipWarnedAt is when the log last said a checkpoint was skipped
   lastVersionAt: number | null;
   skipWarnedAt: number | null;
-  // the elements as the replay's last step left them (null until the lookup in openSession finishes), and the step due
+  // the elements as the durable replay left them, loaded on the first step
   recorded: Map<string, Element> | null;
   stepTimer: ReturnType<typeof setTimeout> | null;
+  recording: Promise<void> | null;
   countdown: CountdownState | null;
   privateMode: PrivateModeState | null;
   classroom: ClassroomState | null;
@@ -72,6 +75,12 @@ export interface Session {
 type SavedRemoval = Stamp & { id: string; at: number };
 
 const sessions = new Map<string, Session>();
+let revision = 0;
+let notifySaved: ((message: SavedMessage) => void) | undefined;
+
+export function setSaveNotifier(notify: (message: SavedMessage) => void) {
+  notifySaved = notify;
+}
 
 export function getSession(boardId: string) {
   return sessions.get(boardId);
@@ -241,6 +250,8 @@ function openSession(
     voting: readVoting(voting),
     facilitationDirty: false,
     dirty: false,
+    revision: 0,
+    savedRevision: 0,
     timer: null,
     saving: null,
     closing: false,
@@ -249,6 +260,7 @@ function openSession(
     skipWarnedAt: null,
     recorded: null,
     stepTimer: null,
+    recording: null,
     countdown: readCountdown(countdown),
     privateMode: readPrivateMode(privateMode),
     classroom: readClassroom(classroom),
@@ -263,13 +275,6 @@ function openSession(
       session.lastVersionAt ??= time;
     })
     .catch(() => {});
-  // a board with a replay was saved as its last step left it; one without starts with its first step, the whole board
-  const opened = new Map(session.index);
-  hasReplay(boardId)
-    .then((has) => {
-      session.recorded ??= has ? opened : new Map();
-    })
-    .catch(() => {});
   return session;
 }
 
@@ -278,19 +283,28 @@ function scheduleStep(session: Session) {
   session.stepTimer ??= setTimeout(() => takeStep(session), REPLAY_LIMITS.stepMs);
 }
 
-// a failed step is only logged: a replay is worth less than a save
-async function takeStep(session: Session) {
+function takeStep(session: Session): Promise<void> {
   clearTimeout(session.stepTimer!);
   session.stepTimer = null;
+  if (session.recording) return session.recording.then(() => takeStep(session));
+  session.recording = writeStep(session).finally(() => {
+    session.recording = null;
+  });
+  return session.recording;
+}
+
+async function writeStep(session: Session) {
   if (session.discarded) return;
-  if (!session.recorded) return scheduleStep(session);
-  const { step, next } = diffElements(session.recorded, session.elements);
-  session.recorded = next;
-  if (!step) return;
   try {
+    session.recorded ??= await replayBaseline(session.boardId, session.elements);
+    if (session.discarded) return;
+    const { step, next } = diffElements(session.recorded, session.elements);
+    if (!step) return;
     await recordStep(session.boardId, step);
+    session.recorded = next;
   } catch (error) {
     console.error(`Could not record a replay step of board ${session.boardId}: ${(error as Error).message}`);
+    if (!session.closing && !session.discarded) scheduleStep(session);
   }
 }
 
@@ -384,6 +398,7 @@ export function resetSession(session: Session, snapshot: Element[]): Element[] {
 
 function markDirty(session: Session) {
   session.dirty = true;
+  session.revision = ++revision;
   scheduleStep(session);
   session.timer ??= setTimeout(() => persist(session), persistDelay(session));
 }
@@ -411,14 +426,14 @@ function persist(session: Session) {
 
 async function save(session: Session) {
   while ((session.dirty || session.suggestionsDirty || session.facilitationDirty) && !session.discarded) {
-    const { dirty, suggestionsDirty, facilitationDirty } = session;
+    const { dirty, suggestionsDirty, facilitationDirty, revision } = session;
     session.dirty = false;
     session.suggestionsDirty = false;
     session.facilitationDirty = false;
     try {
       // the plain driver is 2-3x faster than Mongoose for a big elements array, so updatedAt is kept current by hand;
       // only what changed is written (suggestions change often and don't change the board)
-      await Board.collection.updateOne(
+      const result = await Board.collection.updateOne(
         { _id: new mongoose.Types.ObjectId(session.boardId) },
         {
           $set: {
@@ -444,6 +459,10 @@ async function save(session: Session) {
           },
         },
       );
+      if (dirty && result.acknowledged && result.matchedCount > 0 && !session.discarded) {
+        session.savedRevision = revision;
+        notifySaved?.({ boardId: session.boardId, revision });
+      }
     } catch (error) {
       console.error(`Could not save board ${session.boardId}: ${(error as Error).message}`);
       session.dirty ||= dirty;
@@ -464,7 +483,7 @@ export async function closeSession(boardId: string) {
   const session = sessions.get(boardId);
   if (!session) return;
   session.closing = true;
-  await Promise.all([session.stepTimer && takeStep(session), persist(session)]);
+  await Promise.all([session.stepTimer ? takeStep(session) : session.recording, persist(session)]);
 }
 
 export function discardSession(boardId: string) {
@@ -480,6 +499,9 @@ export function discardSession(boardId: string) {
 
 export function flushAllSessions() {
   return Promise.all(
-    [...sessions.values()].flatMap((session) => [session.stepTimer && takeStep(session), persist(session)]),
+    [...sessions.values()].flatMap((session) => [
+      session.stepTimer ? takeStep(session) : session.recording,
+      persist(session),
+    ]),
   );
 }

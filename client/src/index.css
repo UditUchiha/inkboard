@@ -5,23 +5,25 @@
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/*
- * Palette: an engineering notebook. Graph paper ground, ink-navy type and
- * actions, and a highlighter yellow reserved for "this is active / this is you".
- * Dark mode turns the paper into a blueprint.
- */
 :root {
-  --paper: #f3f6f4;
-  --grid: #e1e8e5;
-  --grid-major: #d2dcd8;
+  --paper: #f7f6fc;
+  --grid: #eeebf6;
+  --grid-major: #e5e0f1;
   --surface: #ffffff;
-  --surface-2: #f6f8f7;
-  --ink: #16213a;
-  --ink-soft: #2a3756;
-  --graphite: #5e6676;
-  --rule: #d9e0e2;
-  --marker: #ffd84d;
-  --signal: #2d5bff;
+  --surface-2: #f2effa;
+  --ink: #211d35;
+  --ink-soft: #37304e;
+  --graphite: #625c74;
+  --rule: #e0dcee;
+  --marker: #ffda76;
+  --signal: #5736ce;
+  --accent: #5938d3;
+  --accent-hover: #4627b4;
+  --accent-soft: #eee8ff;
+  --on-accent: #ffffff;
+  --ink-panel: #282044;
+  --on-ink-panel: #fcfaff;
+  --ink-panel-muted: #d9d1ef;
   --danger: #c93a32;
   --danger-solid: #c93a32; /* behind white text: 5.1:1 */
   --danger-solid-hover: #b0302a; /* darker, so white text only gains contrast: 6.4:1 */
@@ -30,21 +32,26 @@
 }
 
 [data-theme="dark"] {
-  --paper: #121b2e;
-  --grid: #18233a;
-  --grid-major: #1f2c47;
-  --surface: #18233a;
-  --surface-2: #1f2c47;
-  --ink: #e8edf5;
-  --ink-soft: #cfd8e6;
-  --graphite: #9aa4b6;
-  --rule: #2a3854;
-  --marker: #ffd84d;
-  --signal: #8aa6ff;
+  --paper: #171426;
+  --grid: #211c33;
+  --grid-major: #2a2440;
+  --surface: #211d33;
+  --surface-2: #2c2642;
+  --ink: #f1edf9;
+  --ink-soft: #d7cde9;
+  --graphite: #b9afca;
+  --rule: #3c3455;
+  --marker: #ffda76;
+  --signal: #c0aaff;
+  --accent: #c0aaff;
+  --accent-hover: #d3c2ff;
+  --accent-soft: #372950;
+  --on-accent: #251341;
+  --ink-panel: #30234b;
   --danger: #ff7a70;
   --danger-solid: #c93a32;
   --danger-solid-hover: #b0302a;
-  --on-ink: #121b2e;
+  --on-ink: #171426;
   color-scheme: dark;
 }
 
@@ -63,6 +70,13 @@
   --color-rule: var(--rule);
   --color-marker: var(--marker);
   --color-signal: var(--signal);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-ink-panel: var(--ink-panel);
+  --color-on-ink-panel: var(--on-ink-panel);
+  --color-ink-panel-muted: var(--ink-panel-muted);
   --color-danger: var(--danger);
   --color-danger-solid: var(--danger-solid);
   --color-danger-solid-hover: var(--danger-solid-hover);
@@ -115,6 +129,19 @@
 }
 
 @layer components {
+  .dot-paper {
+    background-color: var(--paper);
+    background-image: radial-gradient(var(--grid-major) 1px, transparent 1px);
+    background-size: 16px 16px;
+  }
+
+  .ink-panel {
+    background-color: var(--ink-panel);
+    background-image: radial-gradient(rgb(255 255 255 / 0.135) 1px, transparent 1px);
+    background-size: 20px 20px;
+    color: var(--on-ink-panel);
+  }
+
   /* Graph paper: minor lines every 24px, a heavier line every fifth cell. */
   .graph-paper {
     --cell: 24px;
@@ -188,19 +215,6 @@
   from {
     opacity: 0;
   }
-}
-
-@keyframes rise-in {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-  }
-}
-
-/* Entrance for the landing page: each child sets --i for its place in the stagger. */
-.rise-in {
-  animation: rise-in 600ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
-  animation-delay: calc(var(--i, 0) * 90ms);
 }
 
 dialog[open] {

@@ -1,10 +1,9 @@
-import type { Element as BoardElement, Point, ShapeElement, TextElement } from "@inkboard/shared/types";
+import type { Element as BoardElement, Point, ShapeElement, StickyElement, TextElement } from "@inkboard/shared/types";
 
-// The sketch shown on the landing page, in a 640 × 440 coordinate space.
 export const SCENE_WIDTH = 640;
-export const SCENE_HEIGHT = 440;
+export const SCENE_HEIGHT = 386;
 
-const INK = "#16213a";
+const INK = "#29213f";
 
 const shape = (
   id: string,
@@ -48,45 +47,58 @@ const text = (
   ...extra,
 });
 
+function sticky(id: string, x1: number, y1: number, value: string, fill: string, angle: number): StickyElement {
+  return {
+    id,
+    type: "sticky",
+    x1,
+    y1,
+    x2: x1 + 131,
+    y2: y1 + 114,
+    text: value,
+    fill,
+    font: "hand",
+    angle,
+  };
+}
+
 export const DEMO_ELEMENTS: BoardElement[] = [
-  text("title", 44, 30, "Launch plan", 40),
-  shape("research", "rectangle", 56, 122, 222, 202, { fill: "#a5d8ff" }),
-  text("research-label", 92, 144, "Research"),
-  shape("arrow-1", "arrow", 234, 162, 304, 162),
-  shape("sketch", "ellipse", 314, 112, 470, 212, { fill: "#ffec99" }),
-  text("sketch-label", 358, 142, "Sketch"),
-  shape("arrow-2", "arrow", 392, 222, 392, 288),
-  shape("ship", "rectangle", 312, 300, 472, 372, { fill: "#b2f2bb" }),
-  text("ship-label", 352, 318, "Ship it"),
-  text("note", 64, 236, "talk to 5 users\nby Friday", 24, { stroke: "#5e6676" }),
+  text("title", 43, 32, "Let’s plan the launch", 48),
+  shape("underline", "line", 44, 91, 370, 89),
+  text("learn-label", 59, 131, "First, learn", 29),
+  text("make-label", 253, 131, "Then, make", 29),
+  text("ship-label", 452, 131, "Ready to ship?", 29),
+  sticky("learn", 57, 183, "Talk to\n5 users", "#ffdf83", -0.075),
+  sticky("make", 256, 185, "Sketch the\nfirst flow", "#dcd0ff", 0.065),
+  sticky("ship", 455, 183, "Share a\nprototype", "#bce9d2", -0.045),
+  shape("arrow-1", "arrow", 198, 238, 244, 236),
+  shape("arrow-2", "arrow", 400, 238, 444, 236),
+  text("note", 75, 319, "What should we test first?", 27, { stroke: "#625373" }),
   {
     id: "check",
     type: "pen",
     pressure: false,
-    stroke: "#2f9e44",
-    penSize: 5,
+    stroke: "#5938d3",
+    penSize: 4,
     points: [
-      [190, 96, 0.5],
-      [196, 104, 0.5],
-      [202, 110, 0.5],
-      [210, 96, 0.5],
-      [220, 80, 0.5],
-      [228, 70, 0.5],
+      [373, 63, 0.5],
+      [381, 73, 0.5],
+      [388, 76, 0.5],
+      [405, 53, 0.5],
     ],
   },
 ];
 
-// A loose, slightly wobbly loop around "Ship it", drawn live by a collaborator.
 export function circleStroke() {
   const points: Point[] = [];
-  const cx = 392;
-  const cy = 336;
+  const cx = 533;
+  const cy = 149;
   const steps = 84;
   for (let i = 0; i <= steps; i += 1) {
     const t = i / steps;
     const angle = -2.4 + t * (Math.PI * 2 + 0.7);
     const wobble = 1 + 0.035 * Math.sin(angle * 3 + 1) + t * 0.05;
-    points.push([cx + Math.cos(angle) * 112 * wobble, cy + Math.sin(angle) * 54 * wobble, 0.5]);
+    points.push([cx + Math.cos(angle) * 88 * wobble, cy + Math.sin(angle) * 23 * wobble, 0.5]);
   }
   return points;
 }
@@ -95,6 +107,6 @@ export type Collaborator = { name: string; color: string; rest?: { x: number; y:
 
 // Maya draws the loop, so she has no resting place; Sam only waits, so his is always there.
 export const COLLABORATORS: [Collaborator, Collaborator & Required<Pick<Collaborator, "rest">>] = [
-  { name: "Maya", color: "#c2410c" },
-  { name: "Sam", color: "#1971c2", rest: { x: 232, y: 96 } },
+  { name: "Maya", color: "#5938d3" },
+  { name: "Sam", color: "#19735b", rest: { x: 170, y: 283 } },
 ];

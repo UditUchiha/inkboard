@@ -5,7 +5,7 @@ import type { ComponentPropsWithoutRef } from "react";
 import { Link } from "react-router";
 
 const VARIANTS = {
-  primary: "bg-ink text-on-ink hover:bg-ink-soft",
+  primary: "bg-accent text-on-accent hover:bg-accent-hover",
   secondary: "border border-rule bg-surface text-ink hover:bg-surface-2",
   ghost: "text-ink hover:bg-ink/6",
   danger: "bg-danger-solid text-white hover:bg-danger-solid-hover",
@@ -82,7 +82,7 @@ export function IconButton({ label, icon: Icon, active = false, className, size 
       className={clsx(
         "grid shrink-0 place-items-center rounded-lg text-ink transition-colors disabled:opacity-35",
         size === "sm" ? "size-8" : "size-10",
-        active ? "bg-marker text-[#16213a]" : "hover:bg-ink/6",
+        active ? "bg-accent-soft text-signal" : "hover:bg-ink/6",
         className,
       )}
       {...props}

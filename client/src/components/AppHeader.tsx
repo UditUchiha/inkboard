@@ -65,10 +65,16 @@ export function UserMenu() {
   );
 }
 
-export function AppHeader() {
+interface AppHeaderProps {
+  fullWidth?: boolean;
+}
+
+export function AppHeader({ fullWidth = false }: AppHeaderProps) {
   return (
-    <header className="sticky top-0 z-30 border-b border-rule bg-paper/85 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
+    <header className="sticky top-0 z-30 border-b border-rule bg-surface/95 backdrop-blur">
+      <div
+        className={`mx-auto flex h-16 items-center justify-between px-4 sm:px-6 lg:px-8 ${fullWidth ? "" : "max-w-7xl"}`}
+      >
         <Link to="/boards" className="rounded-lg" aria-label="Your boards">
           <Logo />
         </Link>

@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { PenLine } from "lucide-react";
 import { Link } from "react-router";
 import { AvatarStack } from "../../../components/Avatar";
 import { timeAgo } from "../../../lib/format";
@@ -19,62 +20,57 @@ function subtitle(board: BoardSummary, trashed: boolean) {
   return `${board.owner.name} · ${ROLES[board.role]?.label ?? "View only"}`;
 }
 
-type BoardCardProps = { board: BoardSummary; trashed?: boolean; actions: BoardActions };
+interface BoardCardProps {
+  board: BoardSummary;
+  trashed?: boolean;
+  actions: BoardActions;
+  loadPreview: (board: BoardSummary) => void;
+}
 
-export function BoardCard({ board, trashed = false, actions }: BoardCardProps) {
+export function BoardCard({ board, trashed = false, actions, loadPreview }: BoardCardProps) {
   useMinute();
   const members = [board.owner, ...board.collaborators];
-  const preview = (
-    <BoardPreview elements={board.preview ?? []} className="aspect-[16/10]">
-      {board.preview?.length === 0 && (
-        <span className="absolute inset-0 grid place-items-center text-sm text-graphite">Empty board</span>
-      )}
-    </BoardPreview>
-  );
-
   return (
-    <li className="group">
-      <div className="relative">
-        {trashed ? (
-          <div className="graph-paper block overflow-hidden rounded-lg border border-rule opacity-70 [--cell:16px]">
-            {preview}
-          </div>
-        ) : (
-          <Link
-            to={`/board/${board.id}`}
-            tabIndex={-1}
-            aria-hidden
-            className={clsx(
-              "graph-paper block overflow-hidden rounded-lg border border-rule transition-colors [--cell:16px] hover:border-ink",
-              board.archived && "opacity-75",
-            )}
-          >
-            {preview}
-          </Link>
-        )}
-        {!trashed && isMember(board) && (
-          <StarButton board={board} onToggle={actions.toggleStar} className="absolute top-1.5 left-1.5" />
-        )}
+    <li className="group relative min-w-0 rounded-xl border border-rule bg-surface transition-colors hover:border-signal/45 focus-within:border-signal/55">
+      <div className="dot-paper relative overflow-hidden rounded-t-xl border-b border-rule">
+        <BoardPreview
+          elements={board.preview ?? []}
+          className={clsx("aspect-[8/5]", (trashed || board.archived) && "opacity-70")}
+          padding={14}
+          maxZoom={1.35}
+          onVisible={board.preview ? undefined : () => loadPreview(board)}
+        >
+          {board.preview?.length === 0 && (
+            <span className="absolute inset-0 grid place-content-center justify-items-center gap-2 text-xs text-graphite">
+              <PenLine className="size-5 text-signal" strokeWidth={1.5} aria-hidden />
+              Empty board
+            </span>
+          )}
+        </BoardPreview>
         {!trashed && board.role !== "owner" && (
-          <RoleBadge role={board.role} className="absolute bottom-2 left-2 bg-surface/90 shadow-sm backdrop-blur" />
+          <RoleBadge role={board.role} className="absolute bottom-2.5 left-2.5 border border-rule bg-surface" />
         )}
       </div>
 
-      <div className="mt-3 flex items-start gap-2">
+      <div className="flex min-h-[4.5rem] items-center gap-1.5 px-3.5 py-3">
         <div className="min-w-0 flex-1">
-          <h2 className="truncate font-semibold">
+          <h2 className="truncate text-[15px] font-bold" title={board.title}>
             {trashed ? (
               board.title
             ) : (
-              <Link to={`/board/${board.id}`} className="rounded-sm hover:underline hover:underline-offset-4">
+              <Link
+                to={`/board/${board.id}`}
+                className="after:absolute after:inset-0 after:rounded-xl after:content-[''] group-hover:text-signal focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-signal"
+              >
                 {board.title}
               </Link>
             )}
           </h2>
-          <p className="truncate text-sm text-graphite">{subtitle(board, trashed)}</p>
+          <p className="mt-0.5 truncate text-xs text-graphite">{subtitle(board, trashed)}</p>
         </div>
         {!trashed && members.length > 1 && isMember(board) && <AvatarStack people={members} size="xs" max={3} />}
-        <div className="-mr-1.5">
+        <div className="relative -mr-1 flex shrink-0 items-center gap-0.5">
+          {!trashed && isMember(board) && <StarButton board={board} onToggle={actions.toggleStar} />}
           <BoardMenu board={board} trashed={trashed} actions={actions} />
         </div>
       </div>

@@ -41,12 +41,8 @@ export function BoardActions({
   children,
 }: BoardActionsProps) {
   return (
-    <div className="absolute top-3 right-3 flex items-center gap-2">
-      {people.length > 0 && (
-        <div className="max-sm:hidden">
-          <PresenceStack people={people} followingId={followingId} onFollow={onFollow} />
-        </div>
-      )}
+    <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+      {people.length > 0 && <PresenceStack people={people} followingId={followingId} onFollow={onFollow} />}
       {!user && !local && <GuestIdentity key={guestVersion} socket={socket} />}
       {showSuggestionsButton && (
         <Button
@@ -58,7 +54,7 @@ export function BoardActions({
         >
           <span className="max-sm:sr-only">Suggestions</span>
           {suggestionCount > 0 && (
-            <span className="rounded-full bg-signal px-1.5 text-xs leading-5 font-semibold text-white">
+            <span className="rounded-full bg-accent px-1.5 text-xs leading-5 font-semibold text-on-accent">
               {suggestionCount}
             </span>
           )}
@@ -66,11 +62,11 @@ export function BoardActions({
       )}
       {local ? (
         <Button icon={Save} onClick={local.onSave} className="max-sm:px-3">
-          <span className="max-sm:sr-only">Save board</span>
+          Save board
         </Button>
       ) : (
         <Button icon={UserPlus} onClick={onShare} className="max-sm:px-3">
-          <span className="max-sm:sr-only">Share</span>
+          <span className="max-[400px]:sr-only">Share</span>
         </Button>
       )}
       {children}

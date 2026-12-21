@@ -1,13 +1,14 @@
+import { eventually, rect, remove, startServer, upsert } from "./helpers.ts";
+import type { ServerInstance, TestClient } from "./helpers.ts";
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import type { ReplayReply } from "@inkboard/shared/socket";
 import type { Element, ShapeElement } from "@inkboard/shared/types";
 import mongoose from "mongoose";
 import { ReplayStep } from "../src/models/replay-step.model.ts";
+import { flushAllSessions } from "../src/realtime/index.ts";
 import { diffElements, mergeSteps, recordStep, REPLAY_LIMITS, replaySteps } from "../src/services/replay.ts";
 import type { Step } from "../src/services/replay.ts";
-import { eventually, rect, remove, startServer, upsert } from "./helpers.ts";
-import type { ServerInstance, TestClient } from "./helpers.ts";
 
 let app: ServerInstance;
 const saved = { ...REPLAY_LIMITS };
@@ -84,6 +85,26 @@ describe("replay steps", () => {
 });
 
 describe("watching a replay", () => {
+  it("includes the edits from a failed insert in the next successful step", async () => {
+    const owner = await app.signUp("Replay recovery");
+    const id = await app.createBoard(owner);
+    const drawer = await app.connect(owner);
+    await drawer.join(id);
+    const db = mongoose.connection.db!;
+    const collection = ReplayStep.collection.name;
+    await db.command({ collMod: collection, validator: { "upsert.id": { $ne: "replay-retry" } } });
+    try {
+      await drawer.op(id, upsert(rect("replay-retry")));
+      await flushAllSessions();
+      assert.deepEqual(await replaySteps(id), []);
+    } finally {
+      await db.command({ collMod: collection, validator: {} });
+    }
+    await drawer.op(id, upsert(rect("next")));
+    await flushAllSessions();
+    assert.deepEqual(ids(play(await replaySteps(id))), ["next", "replay-retry"]);
+  });
+
   it("records what people draw, for members, and for link visitors only once the owner lets them", async () => {
     const owner = await app.signUp("Owner");
     const boardId = await app.createBoard(owner);

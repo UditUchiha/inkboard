@@ -1,4 +1,13 @@
-import { CloudCheck, Eye, EyeOff, LoaderCircle, MessageSquare, MessageSquarePlus, WifiOff } from "lucide-react";
+import {
+  CloudCheck,
+  Eye,
+  EyeOff,
+  HardDrive,
+  LoaderCircle,
+  MessageSquare,
+  MessageSquarePlus,
+  WifiOff,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button, ButtonLink } from "../../../components/Button";
@@ -32,7 +41,7 @@ export function ViewOnlyNotice({
     }
   }
   return (
-    <div className="floating-panel flex h-12 items-center gap-3 rounded-xl pr-2 pl-4 text-sm">
+    <div className="floating-panel flex min-h-12 max-w-full flex-wrap items-center justify-center gap-2 rounded-xl px-2 py-1.5 text-sm sm:gap-3 sm:pr-2 sm:pl-4">
       <Eye className="size-4 shrink-0 text-graphite" aria-hidden />
       <span className="font-medium">View only</span>
       <span className="text-graphite max-lg:hidden">
@@ -40,7 +49,7 @@ export function ViewOnlyNotice({
       </span>
       {signedIn && onRequestEdit && (
         <Button size="sm" loading={request === "sending"} disabled={request === "sent"} onClick={requestEdit}>
-          {request === "sent" ? "Requested" : "Request edit access"}
+          {request === "sent" ? "Requested" : "Request to edit"}
         </Button>
       )}
       {!signedIn && (
@@ -115,10 +124,11 @@ export function SyncStatus({ online, saving, readOnly, local, unsaved }: SyncSta
     icon = <WifiOff className="size-4 text-danger" aria-hidden />;
     label = "Not saved: this browser is full";
   } else if (local) {
+    icon = <HardDrive className="size-4 text-graphite" aria-hidden />;
     label = "Saved on this device";
   } else if (!online) {
     icon = <WifiOff className="size-4 text-danger" aria-hidden />;
-    label = readOnly ? "Reconnecting…" : "Reconnecting… changes are kept";
+    label = saving && !readOnly ? "Offline · edits pending" : "Reconnecting…";
   } else if (saving && !readOnly) {
     icon = <LoaderCircle className="size-4 animate-spin text-graphite" aria-hidden />;
     label = "Saving…";
@@ -128,9 +138,9 @@ export function SyncStatus({ online, saving, readOnly, local, unsaved }: SyncSta
   const [announced, setAnnounced] = useState(label);
   if (!working && announced !== label) setAnnounced(label);
   return (
-    <div className="floating-panel flex h-10 items-center gap-2 rounded-xl px-3 text-sm text-graphite">
+    <div className="floating-panel flex h-10 items-center gap-2 rounded-xl px-3 text-sm text-graphite" title={label}>
       {icon}
-      <span className="max-sm:sr-only" aria-hidden>
+      <span className={local ? "text-xs sm:text-sm" : "max-sm:sr-only"} aria-hidden>
         {label}
       </span>
       <span role="status" className="sr-only">

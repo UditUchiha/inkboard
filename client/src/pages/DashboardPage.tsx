@@ -26,10 +26,10 @@ import { api, errorMessage } from "../lib/api";
 import type { CreateBoardInput } from "../lib/api";
 import { useAuth } from "../providers/AuthProvider";
 
-// Every card downloads a preview, so people with hundreds of boards load them a page at a time.
+// Increase the number of visible rows progressively for long lists.
 const PAGE_SIZE = 48;
 
-const GRID = "grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-x-6 gap-y-8";
+const GRID = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,16.5rem),1fr))] gap-4 sm:gap-5";
 
 export default function DashboardPage() {
   const { user } = useAuth();
@@ -39,7 +39,7 @@ export default function DashboardPage() {
   const inTrash = section.id === "trash";
 
   // useBoards types the trash as possibly undefined, but it starts as a list and only ever becomes another list.
-  const { boards, trash, loadError, patch, drop, refresh, loadPreviews } = useBoards() as Omit<
+  const { boards, trash, loadError, patch, drop, refresh, loadPreview } = useBoards() as Omit<
     ReturnType<typeof useBoards>,
     "trash"
   > & { trash: BoardSummary[] };
@@ -105,10 +105,6 @@ export default function DashboardPage() {
   const shown = useMemo(() => visible.slice(0, limit), [visible, limit]);
   const picked = shown.filter((board) => selected.has(board.id));
 
-  useEffect(() => {
-    if (view === "grid") loadPreviews(shown);
-  }, [shown, view, loadPreviews]);
-
   const actions = useBoardActions({
     patch,
     drop,
@@ -131,25 +127,34 @@ export default function DashboardPage() {
 
   const firstName = user!.name.split(" ")[0];
   const loading = !boards && !loadError;
+  const term = query.trim();
+  const SectionIcon = section.icon;
 
   return (
     <div className="min-h-dvh">
-      <AppHeader />
-      <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-5 px-4 pt-8 pb-20 sm:px-6 md:grid-cols-[13.5rem_minmax(0,1fr)]">
-        <DashboardNav activeId={section.id} counts={counts} onCreate={() => setChoosing(true)} creating={creating} />
+      <AppHeader fullWidth />
+      <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-[minmax(0,1fr)] md:grid-cols-[13rem_minmax(0,1fr)] xl:grid-cols-[14rem_minmax(0,1fr)]">
+        <DashboardNav activeId={section.id} counts={counts} />
 
-        <main className="min-w-0">
-          <VerifyEmailNotice className="mb-6" />
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h1 className="text-[2rem] leading-none font-extrabold tracking-tight [font-stretch:80%]">
-                {section.label}
-              </h1>
-              <p className="mt-2 text-graphite">{section.description(firstName)}</p>
+        <main className="min-w-0 px-4 pt-4 pb-16 sm:px-6 md:pt-6 lg:px-8 lg:pt-8">
+          <VerifyEmailNotice className="mb-5" />
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 pb-5 sm:pb-6">
+            <div className="flex min-w-0 items-center gap-3.5 sm:gap-4">
+              <span className="ink-panel grid size-11 shrink-0 place-items-center rounded-xl sm:size-14">
+                <SectionIcon className="size-5 sm:size-6" strokeWidth={1.7} aria-hidden />
+              </span>
+              <div className="min-w-0">
+                <h1 className="text-[clamp(1.625rem,4vw,2.625rem)] leading-none font-extrabold tracking-[-0.045em]">
+                  {section.label}
+                </h1>
+                <p className="mt-2 max-w-lg text-sm leading-relaxed text-graphite">{section.description(firstName)}</p>
+              </div>
             </div>
-            <Button icon={Plus} onClick={() => setChoosing(true)} loading={creating} className="md:hidden">
-              New board
-            </Button>
+            {!inTrash && (
+              <Button icon={Plus} onClick={() => setChoosing(true)} loading={creating}>
+                New board
+              </Button>
+            )}
             {inTrash && trash.length > 0 && (
               <Button variant="secondary" icon={Trash2} onClick={() => setConfirm({ kind: "empty", boards: trash })}>
                 Empty trash
@@ -157,8 +162,8 @@ export default function DashboardPage() {
             )}
           </div>
 
-          <div className="mt-6 flex items-center gap-2">
-            <label className="relative min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-rule py-3">
+            <label className="relative min-w-0 grow max-sm:basis-full sm:max-w-[24rem]">
               <span className="sr-only">Search boards</span>
               <Search
                 className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-graphite"
@@ -169,15 +174,28 @@ export default function DashboardPage() {
                 type="search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder={`Search ${section.label.toLowerCase()}`}
-                className="peer h-10 w-full rounded-lg border border-rule bg-surface pr-3 pl-9 text-sm transition-colors placeholder:text-graphite/70 focus:border-signal focus:ring-3 focus:ring-signal/20 focus:outline-none"
+                placeholder="Search by board name or owner"
+                aria-keyshortcuts="/"
+                className="peer h-10 w-full rounded-lg border border-rule bg-surface pr-3 pl-9 text-sm transition-colors placeholder:text-graphite focus:border-signal focus:ring-3 focus:ring-signal/20 focus:outline-none"
               />
-              <kbd className="pointer-events-none absolute top-1/2 right-3 hidden -translate-y-1/2 rounded border border-rule px-1.5 font-code text-xs text-graphite peer-focus:hidden sm:block">
-                /
-              </kbd>
+              {!query && (
+                <kbd
+                  aria-hidden
+                  className="pointer-events-none absolute top-1/2 right-3 hidden -translate-y-1/2 rounded border border-rule px-1.5 font-code text-xs text-graphite peer-focus:hidden sm:block"
+                >
+                  /
+                </kbd>
+              )}
             </label>
-            {!inTrash && <SortMenu sort={sort} onChange={setSort} />}
-            <ViewToggle view={view} onChange={setView} />
+            <div className="ml-auto flex min-w-0 items-center gap-2">
+              {boards && visible.length > 0 && (
+                <p role="status" className="mr-1 text-sm font-medium whitespace-nowrap text-graphite sm:mr-2">
+                  {visible.length} {visible.length === 1 ? "board" : "boards"}
+                </p>
+              )}
+              {!inTrash && <SortMenu sort={sort} onChange={setSort} />}
+              <ViewToggle view={view} onChange={setView} />
+            </div>
           </div>
 
           <div className="mt-5">
@@ -201,16 +219,34 @@ export default function DashboardPage() {
 
             {boards &&
               visible.length === 0 &&
-              (query ? (
-                <p className="mt-16 text-center text-graphite">No boards match “{query.trim()}”.</p>
+              (term ? (
+                <div className="rounded-2xl border border-rule bg-surface p-8 text-center sm:p-12">
+                  <h2 className="text-lg font-bold wrap-anywhere">No boards match “{term}”</h2>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="mt-4"
+                    onClick={() => {
+                      setQuery("");
+                      searchRef.current?.focus();
+                    }}
+                  >
+                    Clear search
+                  </Button>
+                </div>
               ) : (
-                <div className="graph-paper grid place-items-center rounded-xl border border-dashed border-graphite/40 px-6 py-20 text-center">
-                  <h2 className="text-xl font-bold">{section.empty.title}</h2>
-                  <p className="mt-2 max-w-sm text-graphite">{section.empty.text}</p>
+                <div className="dot-paper rounded-xl border border-rule px-5 py-8 sm:px-8 sm:py-10">
+                  <h2 className="text-xl font-bold tracking-tight sm:text-2xl">{section.empty.title}</h2>
+                  <p className="mt-2 max-w-sm text-sm leading-relaxed text-graphite">{section.empty.text}</p>
                   {section.id === "all" || section.id === "yours" ? (
-                    <Button icon={Plus} onClick={() => setChoosing(true)} loading={creating} className="mt-6">
-                      Create a board
-                    </Button>
+                    <div className="mt-5 flex flex-wrap gap-2">
+                      <Button icon={Plus} onClick={() => void createBoard()} loading={creating}>
+                        Start a blank board
+                      </Button>
+                      <Button variant="secondary" onClick={() => setChoosing(true)} disabled={creating}>
+                        Browse templates
+                      </Button>
+                    </div>
                   ) : null}
                 </div>
               ))}
@@ -250,7 +286,13 @@ export default function DashboardPage() {
             {visible.length > 0 && view === "grid" && (
               <ul className={GRID}>
                 {shown.map((board) => (
-                  <BoardCard key={board.id} board={board} trashed={inTrash} actions={actions} />
+                  <BoardCard
+                    key={board.id}
+                    board={board}
+                    trashed={inTrash}
+                    actions={actions}
+                    loadPreview={loadPreview}
+                  />
                 ))}
               </ul>
             )}

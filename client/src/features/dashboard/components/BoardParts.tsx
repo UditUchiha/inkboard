@@ -59,9 +59,7 @@ export function StarButton({ board, onToggle, className }: StarButtonProps) {
       onClick={() => onToggle(board)}
       className={clsx(
         "grid size-8 place-items-center rounded-lg transition-colors hover:bg-ink/8",
-        board.starred
-          ? "text-[#e8a90c]"
-          : "text-graphite opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100",
+        board.starred ? "text-[#e8a90c]" : "text-graphite hover:text-signal",
         className,
       )}
     >

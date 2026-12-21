@@ -8,6 +8,7 @@ import type {
   CountdownMessage,
   CursorMessage,
   OpMessage,
+  OpReply,
   Peer,
   RemovedStamp,
   ResetMessage,
@@ -456,6 +457,34 @@ describe("restoring a version", () => {
 });
 
 describe("saving", () => {
+  it("reports the saved revision only after MongoDB accepts the drawing", async () => {
+    const { id, a, b } = await pair({ sync: SYNC_FORMAT });
+    const db = mongoose.connection.db!;
+    const collection = Board.collection.name;
+    await db.command({ collMod: collection, validator: { "elements.id": { $ne: "confirmed" } } });
+    let pendingRevision: number;
+    try {
+      const reply: OpReply = await a.socket.emitWithAck("board:op", {
+        boardId: id,
+        op: upsert(rect("confirmed")),
+        confirmSaved: true,
+      });
+      assert.ok(reply.ok && reply.pendingRevision);
+      pendingRevision = reply.pendingRevision;
+      await eventually(() => b.of("board:op")[0], { message: "the change broadcast" });
+      await flushAllSessions();
+      await roundTrip(a);
+      assert.deepEqual(a.of("board:saved"), []);
+      assert.deepEqual(await stored(id), []);
+    } finally {
+      await db.command({ collMod: collection, validator: {} });
+    }
+    await flushAllSessions();
+    const saved = await eventually(() => a.of("board:saved")[0], { message: "confirmation of the save" });
+    assert.deepEqual(saved, { boardId: id, revision: pendingRevision });
+    assert.deepEqual(await stored(id), ["confirmed"]);
+  });
+
   it("writes the board to the database soon after a change, while people are still on it", async () => {
     const { id, a } = await pair();
     await a.op(id, upsert(rect("soon")));

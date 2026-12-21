@@ -15,24 +15,49 @@ interface TextEditingOptions {
   store: BoardStore;
   elements: BoardElement[];
   zone: Zone;
+  readOnly: boolean;
   keepInZone: <T extends BoardElement>(element: T) => T | null;
 }
 
-export function useTextEditing({ store, elements, zone, keepInZone }: TextEditingOptions) {
-  const [editing, setEditing] = useState<TextEdit | null>(null);
-  // Classroom mode: an element picked from the outline may not be the student's to edit.
+export function textEditTarget(
+  edit: TextEdit,
+  current: BoardElement | undefined,
+  zone: Zone,
+  readOnly: boolean,
+): TextBearing | null {
+  if (readOnly) return null;
+  const element = edit.isNew ? edit.element : current;
+  if (!element || element.type !== edit.element.type || (!edit.isNew && !canChange(element, zone))) return null;
+  return element.type === "text" || element.type === "sticky" || isConnector(element) ? element : null;
+}
+
+export function useTextEditing({ store, elements, zone, readOnly, keepInZone }: TextEditingOptions) {
+  const [active, setEditing] = useState<TextEdit | null>(null);
+  const edited =
+    active &&
+    textEditTarget(
+      active,
+      elements.find((element) => element.id === active.element.id),
+      zone,
+      readOnly,
+    );
+  const editing = edited ? active : null;
+  if (active && !editing) setEditing(null);
+
   const editText = useCallback(
     (edit: TextEdit) => {
-      if (edit.isNew || canChange(edit.element, zone)) setEditing(edit);
+      if (textEditTarget(edit, store.getElement(edit.element.id), zone, readOnly)) setEditing(edit);
     },
-    [zone],
+    [store, zone, readOnly],
   );
 
   // `base` is the text as the board had it when the editor last took in others' typing (see TextEditor.tsx).
   function commitText(text: string, base: string) {
-    // The editors that call this are shown only while something is being edited.
-    const { element, isNew } = editing!;
+    if (!editing) return;
+    const { element, isNew } = editing;
     setEditing(null);
+    const current = textEditTarget(editing, store.getElement(element.id), zone, readOnly);
+    if (!current) return;
     const value = text.slice(0, MAX_TEXT_LENGTH).trimEnd(); // the same cut the server makes
     // An empty sticky note is still a note, and an arrow without a label still an arrow; empty text is nothing.
     const keepEmpty = element.type === "sticky" || isConnector(element);
@@ -43,8 +68,6 @@ export function useTextEditing({ store, elements, zone, keepInZone }: TextEditin
       if (created) store.commit({ undo: { remove: [created.id] }, redo: { upsert: [created] } });
       return;
     }
-    // The cast: only elements that carry text are edited, so the one on the board does too.
-    const current = (store.getElement(element.id) ?? element) as TextBearing;
     if (value === base || value === (current.text ?? "")) return;
     if (!value.trim() && !keepEmpty) {
       store.commit({ undo: { upsert: [current] }, redo: { remove: [current.id] } });
@@ -54,9 +77,6 @@ export function useTextEditing({ store, elements, zone, keepInZone }: TextEditin
     const changed = keepInZone({ ...current, text: value });
     if (changed) store.commit({ undo: { upsert: [{ ...current, text: base }] }, redo: { upsert: [changed] } });
   }
-
-  // The editor follows the element if someone moves it meanwhile.
-  const edited = editing && (elements.find((element) => element.id === editing.element.id) ?? editing.element);
 
   return { editing, setEditing, editText, commitText, edited };
 }

@@ -180,6 +180,20 @@ export function ShareDialog({
       title="Share this board"
       description={DESCRIPTIONS[role] ?? DESCRIPTIONS.viewer}
     >
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rule bg-surface-2 p-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent-soft text-signal">
+            <current.icon className="size-4" aria-hidden />
+          </span>
+          <div>
+            <p className="text-sm font-semibold">Board link</p>
+            <p className="text-xs text-graphite">{current.title}</p>
+          </div>
+        </div>
+        <Button size="sm" icon={copied === "link" ? Check : Link2} onClick={copyLink}>
+          {copied === "link" ? "Link copied" : "Copy link"}
+        </Button>
+      </div>
       {isOwner && (
         <form onSubmit={invite} className="flex items-start gap-2">
           <TextField
@@ -200,7 +214,7 @@ export function ShareDialog({
 
       {!isViewer && (
         <div className={isOwner ? "mt-6" : ""}>
-          <h3 className="text-sm font-medium text-graphite">People with access</h3>
+          <h3 className="text-sm font-semibold">People with access</h3>
           <ul className="mt-2 divide-y divide-rule">
             {members.map((member) => {
               const isYou = member.id === currentUser?.id;
@@ -251,7 +265,7 @@ export function ShareDialog({
 
       {isOwner ? (
         <fieldset disabled={savingAccess} className="mt-6">
-          <legend className="text-sm font-medium text-graphite">Who can open the link</legend>
+          <legend className="text-sm font-semibold">Link access</legend>
           <div className="mt-2 grid gap-2">
             {LINK_OPTIONS.map(({ value, icon: Icon, title, detail }) => (
               <label
@@ -278,28 +292,30 @@ export function ShareDialog({
               </label>
             ))}
           </div>
-          {linkAccess !== "restricted" && <LinkLockSettings board={board} onBoardChange={onBoardChange} />}
+          {linkAccess !== "restricted" && (
+            <details className="mt-3 rounded-lg border border-rule px-3 py-2.5">
+              <summary className="cursor-pointer rounded-sm text-sm font-semibold">
+                Password and expiration
+                {(board.linkPassword || board.linkExpiresAt) && (
+                  <span className="ml-2 text-xs font-medium text-signal">Set</span>
+                )}
+              </summary>
+              <LinkLockSettings board={board} onBoardChange={onBoardChange} />
+            </details>
+          )}
         </fieldset>
       ) : (
         !isViewer && (
           <p className="mt-5 flex items-center gap-2 text-sm text-graphite">
             <current.icon className="size-4 shrink-0" aria-hidden />
-            {current.title}: {current.detail}
+            {current.detail}
           </p>
         )
       )}
 
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface-2 p-3">
-        <p className="text-sm text-graphite">
-          {isViewer ? "Share this link with others who should see the board." : "Copy the link to share the board."}
-        </p>
-        <Button variant="secondary" size="sm" icon={copied === "link" ? Check : Link2} onClick={copyLink}>
-          {copied === "link" ? "Copied" : "Copy link"}
-        </Button>
-      </div>
       {linkAccess !== "restricted" && (
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface-2 p-3">
-          <p className="text-sm text-graphite">Show the board live on a website. It can only be viewed there.</p>
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4">
+          <p className="text-sm text-graphite">Embed the live board on a website.</p>
           <Button
             variant="secondary"
             size="sm"
