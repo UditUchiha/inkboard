@@ -54,12 +54,12 @@ export function ElementList({ elements, selectedId, onSelect, open, onOpenChange
       className={clsx(
         "z-20",
         open
-          ? "absolute right-3 bottom-[7.5rem] md:bottom-16" // the left side has the style panel
-          : "sr-only focus-within:not-sr-only focus-within:absolute focus-within:bottom-[7.5rem] focus-within:left-1/2 focus-within:-translate-x-1/2 md:focus-within:bottom-16",
+          ? "absolute right-3 bottom-[calc(6.75rem+var(--editor-safe-bottom,env(safe-area-inset-bottom)))] max-md:pointer-events-none max-md:top-[calc(3.75rem+env(safe-area-inset-top))] max-md:flex max-md:flex-col max-md:justify-end md:bottom-16"
+          : "sr-only focus-within:not-sr-only focus-within:absolute focus-within:bottom-[calc(6.75rem+var(--editor-safe-bottom,env(safe-area-inset-bottom)))] focus-within:left-1/2 focus-within:-translate-x-1/2 md:focus-within:bottom-16",
       )}
     >
-      <div className="floating-panel w-[min(22rem,calc(100vw-1.5rem))] rounded-xl p-1">
-        <div className="flex items-center">
+      <div className="floating-panel pointer-events-auto flex min-h-0 w-[min(22rem,calc(100vw-1.5rem))] flex-col rounded-xl p-1">
+        <div className="flex shrink-0 items-center">
           <button
             type="button"
             aria-expanded={open}
@@ -72,7 +72,7 @@ export function ElementList({ elements, selectedId, onSelect, open, onOpenChange
           {open && <IconButton label="Close the outline" icon={X} onClick={() => onOpenChange(false)} />}
         </div>
         {open && (
-          <div className="max-h-[50vh] overflow-y-auto">
+          <div className="min-h-0 max-h-[50vh] overflow-y-auto overscroll-contain">
             {list(outline, "Board outline")}
             {elements.length > MAX_LISTED && (
               <p className="px-3 py-1.5 text-sm text-graphite">and {elements.length - MAX_LISTED} more</p>

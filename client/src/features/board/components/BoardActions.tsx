@@ -61,8 +61,14 @@ export function BoardActions({
         </Button>
       )}
       {local ? (
-        <Button icon={Save} onClick={local.onSave} className="max-sm:px-3">
-          Save board
+        <Button
+          icon={Save}
+          onClick={local.onSave}
+          aria-label="Save board"
+          className="max-md:h-11 max-md:gap-1.5 max-md:px-2.5"
+        >
+          <span className="md:hidden">Save</span>
+          <span className="hidden md:inline">Save board</span>
         </Button>
       ) : (
         <Button icon={UserPlus} onClick={onShare} className="max-sm:px-3">

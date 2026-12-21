@@ -85,7 +85,7 @@ export function BoardMenu({
   const { preference, setPreference } = useTheme();
 
   return (
-    <Menu trigger={(props) => <IconButton label="Board menu" icon={Ellipsis} {...props} />}>
+    <Menu trigger={(props) => <IconButton label="Board menu" icon={Ellipsis} className="max-md:size-11" {...props} />}>
       <MenuLabel>Export</MenuLabel>
       <MenuItem icon={Download} onSelect={() => onExport(exportBoardAsPng)}>
         Export as PNG

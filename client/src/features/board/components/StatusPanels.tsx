@@ -41,7 +41,7 @@ export function ViewOnlyNotice({
     }
   }
   return (
-    <div className="floating-panel flex min-h-12 max-w-full flex-wrap items-center justify-center gap-2 rounded-xl px-2 py-1.5 text-sm sm:gap-3 sm:pr-2 sm:pl-4">
+    <div className="floating-panel flex min-h-12 max-w-full flex-wrap items-center justify-center gap-2 rounded-xl px-2 py-1.5 text-sm max-md:border-0 max-md:bg-transparent max-md:shadow-none sm:gap-3 sm:pr-2 sm:pl-4">
       <Eye className="size-4 shrink-0 text-graphite" aria-hidden />
       <span className="font-medium">View only</span>
       <span className="text-graphite max-lg:hidden">
@@ -113,11 +113,12 @@ export interface SyncStatusProps {
   saving: boolean;
   readOnly: boolean;
   local: boolean;
+  compact?: boolean;
   // Only a scratch board knows this: the browser had no room to keep it.
   unsaved?: boolean;
 }
 
-export function SyncStatus({ online, saving, readOnly, local, unsaved }: SyncStatusProps) {
+export function SyncStatus({ online, saving, readOnly, local, compact, unsaved }: SyncStatusProps) {
   let icon = <CloudCheck className="size-4 text-[#2f9e44]" aria-hidden />;
   let label = readOnly ? "Up to date" : "Saved";
   if (local && unsaved) {
@@ -138,11 +139,20 @@ export function SyncStatus({ online, saving, readOnly, local, unsaved }: SyncSta
   const [announced, setAnnounced] = useState(label);
   if (!working && announced !== label) setAnnounced(label);
   return (
-    <div className="floating-panel flex h-10 items-center gap-2 rounded-xl px-3 text-sm text-graphite" title={label}>
+    <div
+      className={
+        compact
+          ? "grid size-6 shrink-0 place-items-center"
+          : "floating-panel flex h-10 items-center gap-2 rounded-xl px-3 text-sm text-graphite"
+      }
+      title={label}
+    >
       {icon}
-      <span className={local ? "text-xs sm:text-sm" : "max-sm:sr-only"} aria-hidden>
-        {label}
-      </span>
+      {!compact && (
+        <span className={local ? "text-xs sm:text-sm" : "max-sm:sr-only"} aria-hidden>
+          {label}
+        </span>
+      )}
       <span role="status" className="sr-only">
         {announced}
       </span>

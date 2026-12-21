@@ -36,6 +36,7 @@ export interface ToolbarStackProps {
   classroomOn: boolean;
   myFrameName: string | null;
   onGoToMyFrame: () => void;
+  controls: ReactNode;
   children?: ReactNode;
 }
 
@@ -63,32 +64,36 @@ export function ToolbarStack({
   classroomOn,
   myFrameName,
   onGoToMyFrame,
+  controls,
   children,
 }: ToolbarStackProps) {
   const location = useLocation();
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex flex-col-reverse items-center gap-2 px-3 *:pointer-events-auto md:top-17 md:bottom-auto md:flex-col">
-      {readOnly ? (
-        <ViewOnlyNotice
-          signedIn={Boolean(user)}
-          loginHref={`/login?next=${encodeURIComponent(location.pathname + location.search)}`}
-          commenting={canComment ? tool === "comment" : undefined}
-          onToggleComment={() => onToolChange(tool === "comment" ? "hand" : "comment")}
-          onRequestEdit={user && !local ? () => api.requestAccess(boardId) : undefined}
-        />
-      ) : (
-        <Toolbar
-          tool={tool}
-          onToolChange={onToolChange}
-          onAddImage={onAddImage}
-          onAddEquation={onAddEquation}
-          onAiDraw={onAiDraw}
-          onShortcuts={onShortcuts}
-          withComments={canComment}
-          withoutFrames={student}
-        />
-      )}
+    <div className="pointer-events-none absolute inset-x-0 bottom-[max(.5rem,var(--editor-safe-bottom,env(safe-area-inset-bottom)))] z-10 flex flex-col-reverse items-center gap-1.5 px-2 *:pointer-events-auto max-[340px]:px-1 md:inset-y-0 md:flex-col md:gap-2 md:px-3 md:pt-17">
+      <div className="floating-panel w-full max-w-96 rounded-2xl max-md:flex max-md:flex-col md:contents">
+        {readOnly ? (
+          <ViewOnlyNotice
+            signedIn={Boolean(user)}
+            loginHref={`/login?next=${encodeURIComponent(location.pathname + location.search)}`}
+            commenting={canComment ? tool === "comment" : undefined}
+            onToggleComment={() => onToolChange(tool === "comment" ? "hand" : "comment")}
+            onRequestEdit={user && !local ? () => api.requestAccess(boardId) : undefined}
+          />
+        ) : (
+          <Toolbar
+            tool={tool}
+            onToolChange={onToolChange}
+            onAddImage={onAddImage}
+            onAddEquation={onAddEquation}
+            onAiDraw={onAiDraw}
+            onShortcuts={onShortcuts}
+            withComments={canComment}
+            withoutFrames={student}
+          />
+        )}
+        {controls}
+      </div>
       {classroomOn && isMember && (
         <ClassroomNotice
           teacher

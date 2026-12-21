@@ -17,6 +17,7 @@ import { BoardCornerTools } from "./BoardCornerTools";
 import { BoardHeader } from "./BoardHeader";
 import { BoardMenu } from "./BoardMenu";
 import { FollowingBanner } from "./FollowingBanner";
+import { SyncStatus } from "./StatusPanels";
 import { SuggestionsPanel } from "./SuggestionsPanel";
 import { ToolbarStack } from "./ToolbarStack";
 import { VersionHistory } from "./VersionHistory";
@@ -117,10 +118,32 @@ export function EditorChrome({
   const { insertions, classroomActions, commands } = actions;
   const { review } = suggestions;
   const followed = others.find((person) => person.socketId === vp.followingId);
+  const controls = (
+    <ViewControls
+      store={store}
+      readOnly={readOnly}
+      canUndo={canUndo}
+      canRedo={canRedo}
+      zoom={viewport.zoom}
+      canFit={elements.length > 0}
+      onZoomBy={vp.zoomBy}
+      onResetZoom={vp.resetZoom}
+      onFit={vp.fitToScreen}
+      showStyleButton={!readOnly}
+      styleOpen={panelOpen}
+      onToggleStyle={onTogglePanel}
+      inspectorId={inspectorId}
+      styleButtonRef={styleButtonRef}
+      outlineOpen={outlineOpen}
+      onToggleOutline={onToggleOutline}
+      fullscreen={fullscreen}
+      onToggleFullscreen={onToggleFullscreen}
+    />
+  );
 
   return (
     <>
-      <header className="absolute inset-x-0 top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-rule bg-surface px-2 sm:gap-4 sm:px-4">
+      <header className="absolute inset-x-0 top-0 z-30 flex h-14 items-center justify-between gap-1 border-b border-rule bg-surface px-2 max-md:h-[calc(3.5rem+env(safe-area-inset-top))] max-md:pt-[env(safe-area-inset-top)] max-md:pr-[max(.5rem,env(safe-area-inset-right))] max-md:pl-[max(.5rem,env(safe-area-inset-left))] md:gap-4 md:px-4">
         <BoardHeader
           board={board}
           user={user}
@@ -128,6 +151,16 @@ export function EditorChrome({
           readOnly={readOnly || suggesting}
           onRenamed={(updated) => setMeta((current) => ({ ...current, ...updated }) as BoardMeta)}
         />
+        <div className="md:hidden">
+          <SyncStatus
+            online={sync.online}
+            saving={sync.saving}
+            readOnly={readOnly}
+            local={Boolean(local)}
+            unsaved={sync.unsaved}
+            compact
+          />
+        </div>
         <BoardActions
           people={others}
           followingId={vp.followingId}
@@ -191,8 +224,19 @@ export function EditorChrome({
         classroomOn={classroomOn}
         myFrameName={myFrame ? myFrame.name || "Untitled frame" : null}
         onGoToMyFrame={classroomActions.goToMyFrame}
+        controls={controls}
       >
         {followed && <FollowingBanner name={followed.name} onStop={vp.stopFollowing} />}
+        <BoardCornerTools
+          sync={sync}
+          role={role}
+          local={Boolean(local)}
+          readOnly={readOnly}
+          isMember={isMember}
+          classroomOn={classroomOn}
+          onStartClassroom={() => void classroomActions.startClassroom()}
+          onShortcuts={() => setDialog("shortcuts")}
+        />
       </ToolbarStack>
       {linked.historyOpen && isMember && (
         <VersionHistory boardId={board.id} onClose={() => linked.setHistoryOpen(false)} />
@@ -213,36 +257,6 @@ export function EditorChrome({
           onClose={() => linked.setSuggestionsOpen(false)}
         />
       )}
-      <ViewControls
-        store={store}
-        readOnly={readOnly}
-        canUndo={canUndo}
-        canRedo={canRedo}
-        zoom={viewport.zoom}
-        canFit={elements.length > 0}
-        onZoomBy={vp.zoomBy}
-        onResetZoom={vp.resetZoom}
-        onFit={vp.fitToScreen}
-        showStyleButton={!readOnly}
-        styleOpen={panelOpen}
-        onToggleStyle={onTogglePanel}
-        inspectorId={inspectorId}
-        styleButtonRef={styleButtonRef}
-        outlineOpen={outlineOpen}
-        onToggleOutline={onToggleOutline}
-        fullscreen={fullscreen}
-        onToggleFullscreen={onToggleFullscreen}
-      />
-      <BoardCornerTools
-        sync={sync}
-        role={role}
-        local={Boolean(local)}
-        readOnly={readOnly}
-        isMember={isMember}
-        classroomOn={classroomOn}
-        onStartClassroom={() => void classroomActions.startClassroom()}
-        onShortcuts={() => setDialog("shortcuts")}
-      />
     </>
   );
 }
