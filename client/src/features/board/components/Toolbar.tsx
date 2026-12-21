@@ -56,7 +56,7 @@ const PRIMARY = [
 const SHAPES = new Set<ToolId>(["rectangle", "ellipse", "arrow", "line", "frame"]);
 const MENU_POSITION = "max-h-[min(22rem,45dvh)] overflow-y-auto md:top-full md:bottom-auto md:mt-2 md:mb-0";
 const TOOL_BUTTON =
-  "relative flex h-12 min-w-[2.375rem] shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 text-[11px] leading-4 font-semibold transition-colors sm:min-w-14 sm:px-2";
+  "relative flex h-12 min-w-[2.375rem] shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 text-[11px] leading-4 font-semibold transition-colors max-md:w-full max-md:min-w-0 sm:min-w-14 sm:px-2";
 
 function toolShortcuts(item: Tool) {
   const index = TOOLS.indexOf(item);
@@ -117,7 +117,7 @@ export function Toolbar({
       role="toolbar"
       aria-label="Drawing tools"
       onKeyDown={focusTool}
-      className="floating-panel flex items-center gap-0.5 rounded-[0.9rem] p-1 md:p-1.5"
+      className="floating-panel flex items-center gap-0.5 rounded-[0.9rem] p-1 max-md:grid max-md:grid-cols-7 max-md:gap-0 max-md:rounded-t-none max-md:border-0 max-md:bg-transparent max-md:p-0.5 max-md:shadow-none max-md:*:min-w-0 max-[340px]:px-0 md:p-1.5"
     >
       {PRIMARY.map(({ id, label }) => {
         const item = TOOLS.find((candidate) => candidate.id === id)!;

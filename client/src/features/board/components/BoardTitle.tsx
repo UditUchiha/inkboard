@@ -61,7 +61,7 @@ export function BoardTitle({ board, rename, onRenamed, readOnly }: BoardTitlePro
       }}
       maxLength={80}
       aria-label="Board title"
-      className="h-10 w-full min-w-0 max-w-72 truncate rounded-lg bg-transparent px-1.5 text-sm font-semibold transition-colors hover:bg-ink/5 focus:bg-surface-2 focus-visible:outline-offset-0 sm:px-2 sm:text-base"
+      className="h-10 w-full min-w-0 max-w-72 truncate rounded-lg bg-transparent px-1.5 text-base font-semibold transition-colors hover:bg-ink/5 focus:bg-surface-2 focus-visible:outline-offset-0 sm:px-2"
     />
   );
 }

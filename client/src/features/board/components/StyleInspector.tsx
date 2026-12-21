@@ -60,7 +60,7 @@ export function StyleInspector({
         event.preventDefault();
         onClose();
       }}
-      className="flex h-[min(16.5rem,36dvh)] shrink-0 flex-col border-t border-rule bg-surface min-[1152px]:h-auto min-[1152px]:w-64 min-[1152px]:border-t-0 min-[1152px]:border-l"
+      className="flex h-[min(16.5rem,36dvh)] shrink-0 flex-col border-t border-rule bg-surface max-md:pb-[env(safe-area-inset-bottom)] min-[1152px]:h-auto min-[1152px]:w-64 min-[1152px]:border-t-0 min-[1152px]:border-l"
     >
       <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-rule bg-surface-2 px-4 min-[1152px]:h-14">
         <h2 className="flex items-center gap-2 text-sm font-semibold">

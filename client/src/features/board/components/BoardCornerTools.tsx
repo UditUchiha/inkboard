@@ -39,8 +39,21 @@ export function BoardCornerTools({
   const hasSessionTools = showTimer || showVoting || showClassroom || showPrivate;
 
   return (
-    <div className="absolute right-3 bottom-[7.5rem] flex items-center gap-1 sm:gap-2 md:bottom-3">
-      <SyncStatus online={sync.online} saving={sync.saving} readOnly={readOnly} local={local} unsaved={sync.unsaved} />
+    <div
+      className={clsx(
+        "flex items-center gap-2 md:absolute md:right-3 md:bottom-3",
+        !hasSessionTools && "max-md:hidden",
+      )}
+    >
+      <div className="max-md:hidden">
+        <SyncStatus
+          online={sync.online}
+          saving={sync.saving}
+          readOnly={readOnly}
+          local={local}
+          unsaved={sync.unsaved}
+        />
+      </div>
       <div className={clsx("floating-panel flex items-center rounded-xl p-1", !hasSessionTools && "max-md:hidden")}>
         {hasSessionTools && (
           <span className="hidden px-2 text-xs font-semibold text-graphite @min-[60rem]/editor:inline">

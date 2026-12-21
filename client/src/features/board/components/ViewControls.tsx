@@ -16,6 +16,9 @@ import { Menu, MenuItem } from "../../../components/Menu";
 import type { RefObject } from "react";
 import type { BoardStore } from "../lib/sync/store";
 
+const GROUP = "floating-panel rounded-xl p-1 max-md:border-0 max-md:bg-transparent max-md:p-0 max-md:shadow-none";
+const TOUCH_BUTTON = "max-md:size-11";
+
 export interface ViewControlsProps {
   store: BoardStore;
   readOnly: boolean;
@@ -58,11 +61,11 @@ export function ViewControls({
   onToggleFullscreen,
 }: ViewControlsProps) {
   return (
-    <div className="absolute bottom-[4.25rem] left-3 flex items-center gap-2 md:bottom-3">
+    <div className="flex items-center gap-2 max-md:order-first max-md:gap-0 max-md:border-b max-md:border-rule max-md:px-1 md:absolute md:bottom-3 md:left-3">
       {!readOnly && (
-        <div className="floating-panel flex items-center rounded-xl p-1">
-          <IconButton label="Undo" icon={Undo2} onClick={store.undo} disabled={!canUndo} />
-          <IconButton label="Redo" icon={Redo2} onClick={store.redo} disabled={!canRedo} />
+        <div className={clsx(GROUP, "flex items-center")}>
+          <IconButton label="Undo" icon={Undo2} className={TOUCH_BUTTON} onClick={store.undo} disabled={!canUndo} />
+          <IconButton label="Redo" icon={Redo2} className={TOUCH_BUTTON} onClick={store.redo} disabled={!canRedo} />
         </div>
       )}
       <div className="floating-panel hidden items-center rounded-xl p-1 @min-[56rem]/editor:flex">
@@ -84,15 +87,16 @@ export function ViewControls({
           onClick={onToggleFullscreen}
         />
       </div>
-      <div className="floating-panel rounded-xl p-1 @min-[56rem]/editor:hidden">
+      <div className={clsx(GROUP, "@min-[56rem]/editor:hidden")}>
         <Menu
           side="top"
           align="start"
+          className="max-md:max-h-[45dvh] max-md:overflow-y-auto"
           trigger={(props) => (
             <button
               type="button"
               aria-label="Zoom and view options"
-              className="h-10 rounded-lg px-2 text-xs font-semibold tabular-nums hover:bg-ink/6"
+              className="h-10 rounded-lg px-2 text-xs font-semibold tabular-nums hover:bg-ink/6 max-md:h-11 max-md:min-w-12"
               {...props}
             >
               {Math.round(zoom * 100)}%
@@ -116,11 +120,17 @@ export function ViewControls({
           </MenuItem>
         </Menu>
       </div>
-      <div className="floating-panel rounded-xl p-1">
-        <IconButton label="Board outline" icon={ListTree} active={outlineOpen} onClick={onToggleOutline} />
+      <div className={clsx(GROUP, "max-md:ml-auto")}>
+        <IconButton
+          label="Board outline"
+          icon={ListTree}
+          className={TOUCH_BUTTON}
+          active={outlineOpen}
+          onClick={onToggleOutline}
+        />
       </div>
       {showStyleButton && (
-        <div className="floating-panel rounded-xl p-1">
+        <div className={GROUP}>
           <button
             ref={styleButtonRef}
             type="button"
@@ -129,7 +139,7 @@ export function ViewControls({
             title="Style"
             onClick={onToggleStyle}
             className={clsx(
-              "flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition-colors",
+              "flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition-colors max-md:h-11 max-md:px-3",
               styleOpen ? "bg-accent-soft text-signal" : "text-ink hover:bg-accent-soft",
             )}
           >

@@ -28,12 +28,12 @@ export function BoardHeader({ board, user, local, readOnly, onRenamed }: BoardHe
         to={user ? "/boards" : "/"}
         title={user ? "All boards" : "Home"}
         aria-label={user ? "All boards" : "Home"}
-        className="flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg px-2 text-sm font-semibold text-graphite transition-colors hover:bg-accent-soft hover:text-signal"
+        className="flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg px-2 text-sm font-semibold text-graphite transition-colors hover:bg-accent-soft hover:text-signal max-md:size-11"
       >
         <LogoMark className="size-6" />
-        <span className="hidden sm:inline">{user ? "Boards" : "Home"}</span>
+        <span className="hidden md:inline">{user ? "Boards" : "Home"}</span>
       </Link>
-      <ChevronRight className="hidden size-4 shrink-0 text-graphite/65 sm:block" aria-hidden />
+      <ChevronRight className="hidden size-4 shrink-0 text-graphite/65 md:block" aria-hidden />
       <BoardTitle board={board} rename={renameBoard} readOnly={readOnly} onRenamed={onRenamed} />
     </div>
   );

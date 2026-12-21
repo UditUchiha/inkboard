@@ -201,7 +201,12 @@ export function BoardEditor({ store, sync, user, local = null, initialTool = "pe
         presenting && "laser-pointer",
       )}
     >
-      <div className="relative @container/editor min-h-0 min-w-0 flex-1">
+      <div
+        className={clsx(
+          "relative @container/editor min-h-0 min-w-0 flex-1",
+          showInspector && "max-md:[--editor-safe-bottom:0px]",
+        )}
+      >
         <div className="absolute inset-0 overflow-hidden">
           <ErrorBoundary fallback={BoardCrashed}>
             <MemoBoardCanvas
