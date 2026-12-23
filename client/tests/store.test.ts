@@ -494,6 +494,21 @@ describe("changes to what someone else has removed", () => {
     assert.deepEqual([ids(a), ids(b)], [[], []], "nor does redoing it");
   });
 
+  it("keep the undo and redo buttons right when a step has nothing left to change", () => {
+    const { a, b, deliver } = shared();
+    a.forgetHistory();
+    const s = a.getElement("s") as ShapeElement;
+    a.commit({ undo: { upsert: [s] }, redo: { upsert: [{ ...s, x1: 50, x2: 60 }] } });
+    deliver();
+    b.commit({ undo: { upsert: [b.getElement("s")!] }, redo: { remove: ["s"] } });
+    deliver();
+    const buttons = () => ({ undo: a.getSnapshot().canUndo, redo: a.getSnapshot().canRedo });
+    a.undo();
+    assert.deepEqual(buttons(), { undo: false, redo: true });
+    a.redo();
+    assert.deepEqual(buttons(), { undo: true, redo: false });
+  });
+
   it("still let undo put back what the step itself removed, and redo what it made", () => {
     const { a, b, deliver } = shared();
     a.commit({ undo: { upsert: [a.getElement("s")!] }, redo: { remove: ["s"] } });
@@ -679,5 +694,42 @@ describe("typing into a text someone else is typing into", () => {
     const merged = { ...current, text: "Hey, hello world", version: 10, versionNonce: 3 };
     store.reconcile({ cleaned: [merged], sent: new Map(), typed: typing });
     assert.equal(textOf(store), "Hey, hello world");
+  });
+});
+
+describe("showing others' changes", () => {
+  function onFrames() {
+    const frames: (() => void)[] = [];
+    const store = createBoardStore({ schedule: (publish) => frames.push(publish) });
+    store.load([stamped(rect("a"), 1)]);
+    let shown = 0;
+    store.subscribe(() => (shown += 1));
+    const nextFrame = () => frames.splice(0).forEach((publish) => publish());
+    return { store, nextFrame, shown: () => shown };
+  }
+  const move = (version: number): Effect => ({ upsert: [stamped(rect("a", version), version)], remove: [] });
+
+  it("takes each at once but publishes them together, on the next frame", () => {
+    const { store, nextFrame, shown } = onFrames();
+    for (const version of [2, 3, 4]) store.applyRemote(move(version));
+    assert.equal((store.getElement("a") as ShapeElement).x1, 4);
+    assert.equal(shown(), 0);
+    nextFrame();
+    assert.equal(shown(), 1);
+    assert.equal((store.getSnapshot().elements[0] as ShapeElement).x1, 4);
+    store.applyRemote(move(5));
+    nextFrame();
+    assert.equal(shown(), 2);
+  });
+
+  it("shows them with this person's own change, which doesn't wait", () => {
+    const { store, nextFrame, shown } = onFrames();
+    store.applyRemote(move(2));
+    store.commit({ undo: { remove: ["b"] }, redo: { upsert: [rect("b")] } });
+    assert.deepEqual(store.getSnapshot().elements, store.getElements());
+    assert.equal((store.getSnapshot().elements[0] as ShapeElement).x1, 2);
+    const before = shown();
+    nextFrame();
+    assert.equal(shown(), before, "nothing is left to show");
   });
 });

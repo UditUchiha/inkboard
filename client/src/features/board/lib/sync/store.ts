@@ -72,6 +72,8 @@ export type BoardStoreOptions = {
   release?: (elements: BoardElement[], ids: Set<string>) => ConnectorChange[];
   maxElements?: number;
   onFull?: (count: number) => void;
+  // When to show changes from others, which can come many times a frame (see onNextFrame).
+  schedule?: (publish: () => void) => void;
 };
 
 export type BoardStore = {
@@ -208,6 +210,7 @@ export function createBoardStore({
   release = () => [],
   maxElements = Infinity,
   onFull = () => {},
+  schedule = (publish) => publish(),
 }: BoardStoreOptions = {}): BoardStore {
   let elements: BoardElement[] = [];
   let index: Map<string, BoardElement> | null = null; // element id -> element, made when first asked for after `elements` changed
@@ -221,6 +224,7 @@ export function createBoardStore({
   let redoStack: HistoryStep[] = [];
   let snapshot: BoardSnapshot = { elements, canUndo: false, canRedo: false };
   let broadcast: Broadcaster = () => {};
+  let unpublished = false;
   const listeners = new Set<() => void>();
 
   const byId = () => (index ??= new Map(elements.map((element) => [element.id, element])));
@@ -231,8 +235,22 @@ export function createBoardStore({
   }
 
   function publish() {
+    unpublished = false;
     snapshot = { elements, canUndo: undoStack.length > 0, canRedo: redoStack.length > 0 };
     for (const listener of listeners) listener();
+  }
+
+  function publishSoon() {
+    if (unpublished) return;
+    unpublished = true;
+    schedule(() => {
+      if (unpublished) publish();
+    });
+  }
+
+  // A step with nothing left to change publishes nothing itself, but it still moved between the stacks.
+  function publishHistory() {
+    if (snapshot.canUndo !== undoStack.length > 0 || snapshot.canRedo !== redoStack.length > 0) publish();
   }
 
   // A change that omits a field takes it away and has no say when copies merge, so kind defaults are filled in first
@@ -448,7 +466,7 @@ export function createBoardStore({
       if (before.size > 0) {
         setElements(elements.map((element) => keepTyping(element, before.get(element.id), typing.get(element.id)!)));
       }
-      publish();
+      publishSoon();
     },
     forgetHistory() {
       undoStack = [];
@@ -493,6 +511,7 @@ export function createBoardStore({
       const base = [...(entry.undoBase ?? []), ...(entry.redo?.upsert ?? [])];
       const released = apply(stillApplies(entry.undo, entry.redo?.remove), { base });
       redoStack[redoStack.length - 1] = attachingBack(entry, "undo", released);
+      publishHistory();
     },
     redo() {
       const entry = redoStack.pop();
@@ -502,6 +521,7 @@ export function createBoardStore({
       const base = [...(entry.redoBase ?? []), ...(entry.undo?.upsert ?? [])];
       const released = apply(stillApplies(entry.redo, entry.undo?.remove), { base });
       undoStack[undoStack.length - 1] = attachingBack(again, "redo", released);
+      publishHistory();
     },
   };
 }

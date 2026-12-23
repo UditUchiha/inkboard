@@ -33,6 +33,7 @@ import { createCursorStore } from "../lib/render/cursors";
 import { createOutbox } from "../lib/sync/outbox";
 import { loadRecovery, watchRecovery } from "../lib/sync/outboxRecovery";
 import type { BoardStore } from "../lib/sync/store";
+import { onNextFrame } from "../lib/sync/editorStore";
 import { createSuggester } from "../lib/sync/suggesting";
 import { createSuggestionStore } from "../lib/sync/suggestions";
 import { useCursorSending } from "./useCursorSending";
@@ -117,6 +118,7 @@ export function useBoardSync(
       isOwn: (suggestion) => live.isSelf(suggestion.author.userId),
       send: (drafts, withdraw) => live.send(drafts, withdraw),
       onRefused: ({ full }) => toast.error(SUGGESTION_REFUSED[full ?? "other"]),
+      showSoon: onNextFrame,
     }),
   );
   useEffect(() => {
