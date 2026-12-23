@@ -8,6 +8,7 @@ import { isConnector } from "../lib/elements/connectors";
 import type { BoardStore } from "../lib/sync/store";
 import type { BoardSync } from "../hooks/useBoardSync";
 import type { EditorActions } from "../hooks/useEditorActions";
+import { SelectionButtons } from "./SelectionButtons";
 import { StylePanel } from "./StylePanel";
 
 interface StyleInspectorProps {
@@ -19,6 +20,7 @@ interface StyleInspectorProps {
   style: Style;
   setStyle: Dispatch<SetStateAction<Style>>;
   selected: BoardElement | null;
+  selectedCount: number;
   zone: Zone;
   actions: EditorActions;
   cropping: boolean;
@@ -37,6 +39,7 @@ export function StyleInspector({
   style,
   setStyle,
   selected,
+  selectedCount,
   zone,
   actions,
   cropping,
@@ -50,6 +53,8 @@ export function StyleInspector({
     tool === "select" && selected && (selected.type === "text" || selected.type === "sticky" || isConnector(selected))
       ? selected
       : null;
+
+  const several = selectedCount > 1;
 
   return (
     <aside
@@ -72,7 +77,13 @@ export function StyleInspector({
         {text.editing && (
           <p className="p-4 text-sm text-graphite">Finish editing the text on the canvas to change its style.</p>
         )}
-        {!text.editing && !panelType && (
+        {!text.editing && several && (
+          <div className="space-y-3 p-4">
+            <p className="text-sm">{selectedCount} elements selected</p>
+            <SelectionButtons onDuplicate={selection.duplicateSelected} onDelete={selection.deleteSelected} />
+          </div>
+        )}
+        {!text.editing && !panelType && !several && (
           <p className="p-4 text-sm leading-relaxed text-graphite">
             Select an object or choose a drawing tool to see its style options.
           </p>

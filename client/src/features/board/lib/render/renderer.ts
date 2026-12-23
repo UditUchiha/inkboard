@@ -37,6 +37,7 @@ import type { Connector } from "../elements/elements";
 import { expandRect, normalizeRect, polygonCorners, rectCenter, rectsOverlap, unionRects } from "../elements/geometry";
 import type { Rect, Viewport } from "../elements/geometry";
 import { getImage, imagesVersion, picturesChanged, releaseImages, showingImages } from "../files/images";
+import type { SelectedIds } from "../elements/selection";
 import { darkInk, sameInk } from "./ink";
 import type { Ink } from "./ink";
 import { SELECTION_COLOR, drawMarks, hatch } from "./overlays";
@@ -52,7 +53,7 @@ export type RenderOptions = {
   elements: BoardElement[];
   viewport: Viewport;
   dpr?: number;
-  selectedId?: string | null;
+  selectedIds?: SelectedIds;
   hiddenId?: string | null;
   croppingId?: string | null;
   background?: string | null;
@@ -419,7 +420,7 @@ export function renderScene(canvas: HTMLCanvasElement, options: RenderOptions): 
     elements,
     viewport,
     dpr = 1,
-    selectedId,
+    selectedIds = [],
     hiddenId,
     croppingId: cropping = null,
     background,
@@ -457,14 +458,15 @@ export function renderScene(canvas: HTMLCanvasElement, options: RenderOptions): 
   };
 
   const roughCanvas = rough.canvas(canvas);
-  let selected: BoardElement | null = null;
+  const selected: BoardElement[] = [];
+  const chosen = new Set(selectedIds);
   let target: BoardElement | null = null;
   let dotted: BoardElement | null = null;
   const frames: FrameElement[] = [];
   for (const element of inDrawOrder(resolveConnectors(elements))) {
     if (element.id === connectTargetId) target = element;
     if (element.id === dots?.id) dotted = element;
-    if (element.id === selectedId) selected = element;
+    if (chosen.has(element.id)) selected.push(element);
     const hidden = element.id === hiddenId;
     if (hidden && !isConnector(element)) continue;
     if (isFrame(element)) frames.push(element);
@@ -550,9 +552,14 @@ function drawFromTiles(canvas: HTMLCanvasElement, options: RenderOptions): boole
   showingImages(canvas, pictures);
   ctx.setTransform(scale, 0, 0, scale, left, top);
   const find = (id: string | null | undefined) => (id ? (drawn.find((element) => element.id === id) ?? null) : null);
+  const chosen = new Set(options.selectedIds);
   drawMarks(
     ctx,
-    { target: find(options.connectTargetId), dotted: find(options.dots?.id), selected: find(options.selectedId) },
+    {
+      target: find(options.connectTargetId),
+      dotted: find(options.dots?.id),
+      selected: drawn.filter((element) => chosen.has(element.id)),
+    },
     options,
     ink,
   );

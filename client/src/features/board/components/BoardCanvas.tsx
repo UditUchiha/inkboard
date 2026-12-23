@@ -7,7 +7,9 @@ import type { Style, ToolId } from "../constants/board";
 import type { TextEdit } from "../constants/editor";
 import type { Zone } from "../lib/elements/classroom";
 import type { AnyElement } from "../lib/elements/elements";
+import { toScreen } from "../lib/elements/geometry";
 import type { Size, Viewport, XY } from "../lib/elements/geometry";
+import type { SelectedIds } from "../lib/elements/selection";
 import { imagesVersion, subscribeImages } from "../lib/files/images";
 import { loadCanvasFonts, renderScene } from "../lib/render/renderer";
 import { createTileCache } from "../lib/render/zoomedOutCache";
@@ -51,8 +53,8 @@ export interface BoardCanvasProps {
   style: Style;
   viewport: Viewport;
   onViewportChange: (next: Viewport | ((current: Viewport) => Viewport)) => void;
-  selectedId: string | null;
-  onSelect: (id: string | null) => void;
+  selectedIds: SelectedIds;
+  onSelect: (ids: SelectedIds) => void;
   // Outlined while connecting from the keyboard (see BoardEditor).
   connectTargetId?: string | undefined;
   // Left out of the drawing while its text is edited.
@@ -80,7 +82,7 @@ export function BoardCanvas({
   style,
   viewport,
   onViewportChange,
-  selectedId,
+  selectedIds,
   onSelect,
   connectTargetId,
   editingId,
@@ -104,11 +106,12 @@ export function BoardCanvas({
   const picturesLoaded = useSyncExternalStore(subscribeImages, imagesVersion);
   const { theme } = useTheme();
   const { elements } = useBoardSnapshot(store);
+  const selectedId = selectedIds.length === 1 ? selectedIds[0]! : null;
   // Zoomed-out drawing is kept as pictures that hold memory until closed.
   const [tiles] = useState((): TileCache => createTileCache((tile) => tile.bitmap.close()));
   useEffect(() => () => tiles.clear(), [tiles]);
 
-  const { panning, hovering, handle, turning, hint, latest, handlers } = useCanvasPointer({
+  const { panning, hovering, handle, turning, marquee, hint, latest, handlers } = useCanvasPointer({
     store,
     canvasRef,
     tool,
@@ -117,6 +120,7 @@ export function BoardCanvas({
     spacePressed,
     editingId,
     selectedId,
+    selectedIds,
     croppingId,
     zone,
     onViewportChange,
@@ -146,7 +150,7 @@ export function BoardCanvas({
       elements,
       viewport,
       dpr,
-      selectedId,
+      selectedIds,
       hiddenId: editingId,
       dark: theme === "dark",
       screenLabels: true,
@@ -161,7 +165,7 @@ export function BoardCanvas({
     elements,
     viewport,
     size,
-    selectedId,
+    selectedIds,
     editingId,
     fontsReady,
     picturesLoaded,
@@ -187,6 +191,8 @@ export function BoardCanvas({
   else if (tool === "vote") cursor = "pointer";
   else if (tool === "eraser") cursor = ERASER_CURSOR;
 
+  const corner = toScreen(viewport, marquee?.x ?? 0, marquee?.y ?? 0);
+
   return (
     <div
       ref={containerRef}
@@ -201,6 +207,17 @@ export function BoardCanvas({
         onMouseDown={(event) => event.preventDefault()}
         aria-label="Drawing canvas"
       />
+      {marquee && (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute top-0 left-0 border border-signal bg-signal/10"
+          style={{
+            translate: `${corner.x}px ${corner.y}px`,
+            width: marquee.width * viewport.zoom,
+            height: marquee.height * viewport.zoom,
+          }}
+        />
+      )}
     </div>
   );
 }

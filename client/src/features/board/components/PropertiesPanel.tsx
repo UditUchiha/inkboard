@@ -1,7 +1,7 @@
 import { MAX_ALT_LENGTH } from "@inkboard/shared/element-rules";
 import type { ElementType, Font, ImageCrop, StackMove } from "@inkboard/shared/types";
 import clsx from "clsx";
-import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Ban, CopyPlus, Crop, Pencil, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Ban, Crop, Pencil } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useId } from "react";
 import type { ReactNode } from "react";
@@ -20,6 +20,7 @@ import type { Style } from "../constants/board";
 import { mathSource } from "../lib/elements/math";
 import { isComposing } from "../lib/mentions";
 import { CustomColor, isPreset, Section, Segmented, Swatch } from "./PanelControls";
+import { SelectionButtons } from "./SelectionButtons";
 
 const STACK_BUTTONS: { where: StackMove; label: string; icon: LucideIcon }[] = [
   { where: "back", label: "Send to back", icon: ArrowDownToLine },
@@ -322,22 +323,7 @@ export function PropertiesPanel({
               ))}
             </div>
           </Section>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={onDuplicate}
-              className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg border border-rule text-xs font-medium hover:bg-surface-2"
-            >
-              <CopyPlus className="size-3.5" aria-hidden /> Duplicate
-            </button>
-            <button
-              type="button"
-              onClick={onDelete}
-              className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg border border-rule text-xs font-medium text-danger hover:bg-surface-2"
-            >
-              <Trash2 className="size-3.5" aria-hidden /> Delete
-            </button>
-          </div>
+          <SelectionButtons onDuplicate={onDuplicate} onDelete={onDelete} />
           {children}
         </div>
       )}

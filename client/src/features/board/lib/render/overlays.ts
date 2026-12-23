@@ -11,7 +11,13 @@ import type { RenderOptions } from "./renderer";
 export const SELECTION_COLOR = "#2d5bff";
 const HANDLE_SIZE = 9; // screen pixels
 
-export function drawSelection(ctx: CanvasRenderingContext2D, element: BoardElement, zoom: number, paint: Ink) {
+function drawSelection(
+  ctx: CanvasRenderingContext2D,
+  element: BoardElement,
+  zoom: number,
+  paint: Ink,
+  { handles }: { handles: boolean },
+) {
   const selection = getSelectionBox(element, zoom);
   ctx.save();
   ctx.strokeStyle = paint(SELECTION_COLOR);
@@ -26,7 +32,7 @@ export function drawSelection(ctx: CanvasRenderingContext2D, element: BoardEleme
     ctx.strokeRect(-halfWidth, -halfHeight, halfWidth * 2, halfHeight * 2);
     ctx.restore();
 
-    const turn = selection.handles.find((handle) => handle.id === "rotate");
+    const turn = handles && selection.handles.find((handle) => handle.id === "rotate");
     if (turn) {
       ctx.setLineDash([]);
       ctx.beginPath();
@@ -42,7 +48,7 @@ export function drawSelection(ctx: CanvasRenderingContext2D, element: BoardEleme
   ctx.setLineDash([]);
   ctx.fillStyle = paint("#ffffff");
   const size = HANDLE_SIZE / zoom;
-  for (const handle of selection.handles) {
+  for (const handle of handles ? selection.handles : []) {
     ctx.beginPath();
     if (handle.id === "rotate") ctx.arc(handle.x, handle.y, size / 2 + 0.5 / zoom, 0, Math.PI * 2);
     else ctx.rect(handle.x - size / 2, handle.y - size / 2, size, size);
@@ -112,11 +118,13 @@ export function hatch(ctx: CanvasRenderingContext2D, box: Rect, zoom: number, op
 
 export function drawMarks(
   ctx: CanvasRenderingContext2D,
-  { target, dotted, selected }: Record<"target" | "dotted" | "selected", BoardElement | null>,
+  { target, dotted, selected }: Record<"target" | "dotted", BoardElement | null> & { selected: BoardElement[] },
   { viewport, dots = null, hiddenId }: RenderOptions,
   paint: Ink,
 ) {
   if (target) drawConnectTarget(ctx, target, viewport.zoom, paint);
   if (dotted) drawConnectionDots(ctx, dotted, viewport.zoom, dots!.side, paint);
-  if (selected && selected.id !== hiddenId) drawSelection(ctx, selected, viewport.zoom, paint);
+  for (const element of selected) {
+    if (element.id !== hiddenId) drawSelection(ctx, element, viewport.zoom, paint, { handles: selected.length === 1 });
+  }
 }

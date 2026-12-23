@@ -8,8 +8,10 @@ import type { Connection } from "../lib/elements/connectors";
 import { resolveConnectors } from "../lib/elements/connectors";
 import { createElement, frameContents, hitTest, isDegenerate, isFrame } from "../lib/elements/elements";
 import type { Connector } from "../lib/elements/elements";
-import type { HeldPointer, Viewport, XY } from "../lib/elements/geometry";
+import type { HeldPointer, Rect, Viewport, XY } from "../lib/elements/geometry";
 import { recognizeStroke } from "../lib/elements/recognize";
+import { idsInside } from "../lib/elements/selection";
+import type { SelectedIds } from "../lib/elements/selection";
 import type { BoardStore } from "../lib/sync/store";
 import { NO_HINT } from "./useCanvasHints";
 import type { Hint } from "./useCanvasHints";
@@ -45,11 +47,14 @@ export type MoveGesture = {
   kind: "move";
   startScreen: XY;
   start: XY;
-  id: string;
+  ids: SelectedIds;
+  alone?: string | undefined; // pressed among several selected: selected by itself if this was only a click
   originals?: BoardElement[];
   ready?: BoardElement[];
   current: BoardElement[] | null;
 };
+// The box dragged out to select what's inside it; `keep` is what was selected already, with Shift.
+export type MarqueeGesture = { kind: "marquee"; startScreen: XY; start: XY; area: Rect | null; keep: SelectedIds };
 export type TransformGesture = {
   kind: "transform";
   handle: string;
@@ -60,7 +65,9 @@ export type TransformGesture = {
   pad: number;
   current: BoardElement | null;
 };
-export type Gesture = (PanGesture | PinchGesture | DrawGesture | EraseGesture | MoveGesture | TransformGesture) & {
+export type Gesture = (
+  PanGesture | PinchGesture | DrawGesture | EraseGesture | MoveGesture | MarqueeGesture | TransformGesture
+) & {
   pointerId?: number;
 };
 
@@ -73,6 +80,7 @@ export interface Latest {
   spacePressed: boolean;
   editingId?: string | undefined;
   selectedId: string | null;
+  selectedIds: SelectedIds;
   zone?: Zone;
   hovering: boolean;
   handle: string | null;
@@ -89,7 +97,8 @@ interface GestureLifecycleOptions {
   setTurning: Dispatch<SetStateAction<boolean>>;
   setHandle: Dispatch<SetStateAction<string | null>>;
   setHint: Dispatch<SetStateAction<Hint>>;
-  onSelect: (id: string | null) => void;
+  setMarquee: Dispatch<SetStateAction<Rect | null>>;
+  onSelect: (ids: SelectedIds) => void;
   onFrameDrawn?: ((id: string) => void) | undefined;
 }
 
@@ -102,6 +111,7 @@ export function useGestureLifecycle({
   setTurning,
   setHandle,
   setHint,
+  setMarquee,
   onSelect,
   onFrameDrawn,
 }: GestureLifecycleOptions) {
@@ -160,7 +170,7 @@ export function useGestureLifecycle({
       else if (strokes.length > 0) {
         store.record({ undo: { remove: ids }, redo: { upsert: strokes } });
         if (g.element.type === "frame") onFrameDrawn?.(g.element.id);
-        if (g.select) onSelect(g.element.id);
+        if (g.select) onSelect([g.element.id]);
       }
     } else if (g.kind === "erase" && g.erased.size > 0) {
       const released = [...g.released.keys()].filter((id) => !g.erased.has(id));
@@ -175,6 +185,14 @@ export function useGestureLifecycle({
       const originals = g.originals!.filter((element) => current.some(({ id }) => id === element.id));
       if (cancelled) store.apply({ upsert: originals }, { base: current });
       else if (current.length > 0) store.record({ undo: { upsert: originals }, redo: { upsert: current } });
+    } else if (g.kind === "move" && g.alone && !g.originals && !cancelled) {
+      onSelect([g.alone]);
+    } else if (g.kind === "marquee") {
+      setMarquee(null);
+      if (g.area && !cancelled) {
+        const inside = idsInside(store.getElements(), g.area, latest.current.zone);
+        onSelect([...new Set([...g.keep, ...inside])]);
+      }
     } else if (g.kind === "transform" && g.current && live(g.current)) {
       if (cancelled) store.apply({ upsert: [g.original] }, { base: [g.current] });
       else store.record({ undo: { upsert: [g.original] }, redo: { upsert: [g.current] } });
