@@ -20,6 +20,7 @@
     "build": "npm run build -w client",
     "start": "npm start -w server",
     "test": "npm test --workspaces --if-present",
+    "test:e2e": "npm run test:e2e -w client",
     "coverage": "npm run coverage --workspaces --if-present",
     "lint": "eslint .",
     "typecheck": "npm run typecheck --workspaces --if-present",

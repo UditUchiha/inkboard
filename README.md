@@ -112,6 +112,7 @@ The Vite dev server proxies `/api` and the WebSocket to the API at `http://local
 | --- | --- |
 | `npm run dev` | Runs the local database, API and client with live reload |
 | `npm test` | Runs the client, server and shared tests (see below) |
+| `npm run test:e2e` | Builds the app and has two people edit one board, each in a real browser. Run `npx playwright install --only-shell chromium` once first |
 | `npm run coverage` | Runs the same tests and prints a line, branch and function coverage table for each package |
 | `npm run lint` | Checks the code with ESLint (unused and undefined names, React hooks rules) |
 | `npm run typecheck` | Checks the types of the client, server and shared code with `tsc` (see below) |
@@ -125,11 +126,12 @@ The Vite dev server proxies `/api` and the WebSocket to the API at `http://local
 
 - **Server (`server/tests`)** starts the real app on a free port against a throwaway in-memory MongoDB, then drives it over REST and Socket.IO. It covers sign-up and login (rate limits, password hashing, login tokens and ending sessions), Google and GitHub sign-in and linking against a stand-in provider, email verification and password reset, who can open and edit a board (owner, invited editor, link viewer, link contributor, guest) including changes that apply live to people already on the board, the dashboard (link-opened boards, archive, stars, trash and its 30-day sweep, board previews), live sync and saving (element rules, size and rate limits, changes sent in pieces, joining and leaving races), shutting down without losing unsaved changes, reading the environment variables, the content security policy and static files, image upload and the rules around it, version history, comments, notifications and templates. A convergence test plays three people editing with the real browser store and server rules, with messages delivered in random order, and expects every screen to match the server. The first run downloads a MongoDB binary, which can take a minute.
 - **Client (`client/tests`)** covers the logic that doesn't need a browser: the undo and redo store, the outbox that queues and retries changes, connectors, sticky notes and frames, the resize and turn maths, dark-mode ink, how pictures are sized and placed, the drag draw cache, board export and import, following someone's view, the guest scratch board, equations and reading handwriting into one (with Anthropic's API faked), sign-in error handling, and the dashboard's section and sort rules. There are no component tests (nothing renders React in a DOM yet).
+- **Two browsers (`client/e2e`)**, run apart with `npm run test:e2e`: the built app and the real server, with two signed-in people on one board. It checks that they see each other, that notes, undo and deleting reach the other person, and that the board survives a reload.
 - **Shared (`shared/tests`)** checks the stacking order and the merge rules, including that the same changes give the same board in whatever order they arrive.
 
 Tests that check something did *not* happen (nobody else received a refused change, say) don't sleep: they make one more round trip on the same socket, which the server answers after everything it sent before, then look.
 
-GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`: formatting, lint, the type check, a dependency audit, the tests with coverage, and the production build. It caches the MongoDB binary and cancels a run that a newer push replaces. Dependabot (`.github/dependabot.yml`) opens weekly pull requests for npm packages and pinned Actions.
+GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`: formatting, lint, the type check, a dependency audit, the tests with coverage, the production build, and the two-browser test. It caches the MongoDB binary and cancels a run that a newer push replaces. Dependabot (`.github/dependabot.yml`) opens weekly pull requests for npm packages and pinned Actions.
 
 ### Linting
 
@@ -221,7 +223,7 @@ Things to know about it: GitHub runs scheduled workflows late when it is busy, s
 ## Project structure
 
 ```
-client/                 React app (client/tests: node:test, no browser)
+client/                 React app (client/tests: node:test, no browser; client/e2e: two browsers)
   src/components/       Shared UI: buttons, dialogs, menus, error boundary
   src/features/board/   Canvas, drawing engine, tools, store, sync and outbox
   src/features/dashboard/ Board list, cards, sections and search

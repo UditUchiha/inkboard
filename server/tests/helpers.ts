@@ -205,11 +205,12 @@ function withKey(guest: unknown) {
 /**
  * Starts the real app (REST and sockets) on a free port against a throwaway
  * in-memory MongoDB. Each test file gets its own, so files can run in parallel.
+ * `clientDist`: the built client to serve, for the browser test (see client/e2e).
  */
-export async function startServer(): Promise<ServerInstance> {
+export async function startServer({ clientDist }: { clientDist?: string } = {}): Promise<ServerInstance> {
   const mongo = await MongoMemoryServer.create();
   await mongoose.connect(mongo.getUri("inkboard-test"));
-  const server = http.createServer(createApp());
+  const server = http.createServer(createApp({ clientDist }));
   const io = attachRealtime(server);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve as () => void));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
