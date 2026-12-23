@@ -9,6 +9,8 @@ import { Board } from "../models/board.model.ts";
 import type { ObjectIdLike } from "../services/boards.ts";
 import { diffElements, recordStep, replayBaseline, REPLAY_LIMITS } from "../services/replay.ts";
 import { lastVersionTime, recordVersion } from "../services/versions.ts";
+import { boardBytes, elementChanges } from "./board-save.ts";
+import type { SavedCopy } from "./board-save.ts";
 import { readClassroom, savedClassroom } from "./classroom.ts";
 import type { ClassroomState } from "./classroom.ts";
 import { readCountdown } from "./countdown.ts";
@@ -20,8 +22,9 @@ import { readVoting, savedVoting } from "./voting.ts";
 import type { VotingState } from "./voting.ts";
 
 // Open boards live in memory so every stroke broadcasts immediately, and are written to MongoDB shortly after a change.
-// Saving costs time in proportion to board size (about 0.4 s per 2 MB), so bigger boards wait longer between saves,
-// or a busy one would spend all its time saving. A crash loses what wasn't written yet, hence small boards save fast.
+// Saving a whole board costs time in proportion to its size (about 0.4 s per 2 MB), so bigger boards wait longer
+// between saves, or a busy one would spend all its time saving. A crash loses what wasn't written yet, hence small
+// boards save fast.
 const BASE_PERSIST_DELAY_MS = 250;
 const MAX_PERSIST_DELAY_MS = 5000;
 const BYTES_PER_EXTRA_MS = 4000;
@@ -54,6 +57,9 @@ export interface Session {
   facilitationDirty: boolean;
   // changes not saved yet, the save (or its retry) that's due, and the save in progress
   dirty: boolean;
+  removedDirty: boolean;
+  // the board as this session last wrote it, or null when the next save must be of the whole board
+  saved: SavedCopy | null;
   revision: number;
   savedRevision: number;
   timer: ReturnType<typeof setTimeout> | null;
@@ -250,6 +256,8 @@ function openSession(
     voting: readVoting(voting),
     facilitationDirty: false,
     dirty: false,
+    removedDirty: false,
+    saved: null,
     revision: 0,
     savedRevision: 0,
     timer: null,
@@ -340,6 +348,7 @@ export function updateSession(session: Session, plan: Plan): string[] {
     session.sizes.delete(id);
   }
   bury(session, plan.graves);
+  if (plan.graves.size > 0) session.removedDirty = true;
   const now = Date.now();
   for (const [id, tombstone] of plan.graves) {
     if (!tombstone) session.removedAt.delete(id);
@@ -383,6 +392,7 @@ export function resetSession(session: Session, snapshot: Element[]): Element[] {
   const { elements, tombstones } = restoreOver(session.elements, session.tombstones, snapshot);
   session.elements = elements;
   session.tombstones = tombstones;
+  session.removedDirty = true;
   dateRestored(session.removedAt, before, tombstones, now);
   session.buried = new Map();
   session.buriedBytes = 0;
@@ -426,25 +436,35 @@ function persist(session: Session) {
 
 async function save(session: Session) {
   while ((session.dirty || session.suggestionsDirty || session.facilitationDirty) && !session.discarded) {
-    const { dirty, suggestionsDirty, facilitationDirty, revision } = session;
+    const { dirty, suggestionsDirty, facilitationDirty, revision, elements, saved } = session;
+    const removedDirty = dirty && session.removedDirty; // written only with the board
+    const changes = dirty && saved ? elementChanges(saved.elements, elements) : null;
+    const updatedAt = new Date();
+    const saveAgain = () => {
+      session.dirty ||= dirty;
+      session.removedDirty ||= removedDirty;
+      session.suggestionsDirty ||= suggestionsDirty;
+      session.facilitationDirty ||= facilitationDirty;
+      session.saved = null; // what's stored is no longer known
+    };
     session.dirty = false;
+    if (dirty) session.removedDirty = false;
     session.suggestionsDirty = false;
     session.facilitationDirty = false;
     try {
       // the plain driver is 2-3x faster than Mongoose for a big elements array, so updatedAt is kept current by hand;
-      // only what changed is written (suggestions change often and don't change the board)
+      // only what changed is written, and only over the copy this session wrote (a deploy's old server may still save)
       const result = await Board.collection.updateOne(
-        { _id: new mongoose.Types.ObjectId(session.boardId) },
+        { _id: new mongoose.Types.ObjectId(session.boardId), ...(changes && { updatedAt: saved!.updatedAt }) },
         {
+          ...(changes?.$pull && { $pull: changes.$pull as object }),
           $set: {
             ...(dirty
               ? {
-                  elements: session.elements,
-                  removed: removedList(session),
-                  // measured as boards are (drawingBytes in services/boards.ts), which adds up a little differently
-                  // from session.bytes
-                  bytes: mongoose.mongo.BSON.calculateObjectSize({ elements: session.elements }),
-                  updatedAt: new Date(),
+                  ...(changes ? changes.$set : { elements }),
+                  ...(removedDirty || !changes ? { removed: removedList(session) } : {}),
+                  bytes: boardBytes(session.bytes, elements.length),
+                  updatedAt,
                 }
               : {}),
             ...(suggestionsDirty ? { suggestions: suggestionList(session.suggestions) } : {}),
@@ -459,15 +479,18 @@ async function save(session: Session) {
           },
         },
       );
+      if (changes && result.matchedCount === 0) {
+        saveAgain();
+        continue;
+      }
+      if (dirty) session.saved = { elements, updatedAt };
       if (dirty && result.acknowledged && result.matchedCount > 0 && !session.discarded) {
         session.savedRevision = revision;
         notifySaved?.({ boardId: session.boardId, revision });
       }
     } catch (error) {
       console.error(`Could not save board ${session.boardId}: ${(error as Error).message}`);
-      session.dirty ||= dirty;
-      session.suggestionsDirty ||= suggestionsDirty;
-      session.facilitationDirty ||= facilitationDirty;
+      saveAgain();
       if (!session.discarded) session.timer ??= setTimeout(() => persist(session), MAX_PERSIST_DELAY_MS);
       return;
     }
