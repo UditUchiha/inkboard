@@ -1,5 +1,5 @@
-# Checks formatting, lint and types, then runs the tests (with a coverage report) and the production
-# build on every pull request and every push to main, so a change that breaks sharing, saving or
+# Checks formatting, lint and types, then runs the tests (with a coverage report), the production
+# build and the two-browser test on every pull request and every push to main, so a change that breaks sharing, saving or
 # the build is caught before it is merged.
 name: CI
 
@@ -63,3 +63,8 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Two-browser test
+        run: |
+          npx playwright install --with-deps --only-shell chromium
+          npm run test:e2e

@@ -8,6 +8,7 @@ points here. If you change a convention, change it here and only here.
 ```bash
 npm run dev              # local MongoDB + API (5000) + Vite (5173)
 npm test                 # every workspace's tests (node:test, real server, in-memory MongoDB)
+npm run test:e2e         # two real browsers on one board (once: npx playwright install --only-shell chromium)
 npm run lint             # ESLint
 npm run typecheck        # tsc in client, server, shared (and their tests)
 npm run format           # Prettier (format:check only checks)
@@ -33,7 +34,7 @@ While iterating, run one test file (`node --import ./tests/setup.js --test tests
   (`lib/sync/store.ts`) and is drawn on a canvas.
 - **Tests run the real thing.** Server tests start the app against an in-memory MongoDB and talk to
   it over HTTP and Socket.IO; there are no mocks of our own code. Client tests cover logic that
-  doesn't need a browser. A change in behaviour comes with a test.
+  doesn't need a browser; `client/e2e/` drives the built app in two, for what only a browser can show. A change in behaviour comes with a test.
 - **AI runs in the browser with the person's own key** (`lib/ai/`). The server never sees it.
 
 ## Project structure

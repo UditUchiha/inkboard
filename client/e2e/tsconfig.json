@@ -1,0 +1,5 @@
+{
+  // Starts the real server through its test helpers, so it's checked the way server/tests is.
+  "extends": "../../server/tests/tsconfig.json",
+  "include": ["."]
+}
