@@ -19,6 +19,10 @@ export const REPLAY_LIMITS = {
   bytes: 5_000_000,
 };
 
+// Folding rewrites the first step, which holds nearly the whole board, so it waits until this share of the budget has
+// gathered after it. Without that, a board over the budget on its own was rewritten at every step.
+const FOLD_SHARE = 0.2;
+
 const sizeOf = (step: Step) => mongoose.mongo.BSON.calculateObjectSize(step);
 
 // an element changed when it's a different object, which is how sessions make every change (see commitPlan)
@@ -60,6 +64,7 @@ async function trimSteps(boardId: ObjectIdLike) {
     .select("bytes")
     .lean<{ _id: Types.ObjectId; bytes: number }[]>();
   let total = steps.reduce((sum, { bytes }) => sum + bytes, 0);
+  if (total - (steps[0]?.bytes ?? 0) < REPLAY_LIMITS.bytes * FOLD_SHARE) return;
   let folded = 1;
   while (total > REPLAY_LIMITS.bytes && folded < steps.length) total -= steps[folded++].bytes;
   if (folded === 1) return;

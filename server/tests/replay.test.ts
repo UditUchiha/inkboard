@@ -82,6 +82,26 @@ describe("replay steps", () => {
     const total = (await ReplayStep.find({ board: boardId }).lean()).reduce((sum, step) => sum + step.bytes, 0);
     assert.ok(total <= budget);
   });
+
+  it("leave a first step that is over budget by itself alone, until enough has gathered after it", async () => {
+    const boardId = await app.createBoard(await app.signUp("Big board"));
+    const base: Step = { upsert: Array.from({ length: 50 }, (_, i) => rect(`big-${i}`)), remove: [] };
+    const small = (i: number): Step => ({ upsert: [{ ...rect("big-0"), x1: i }], remove: [] });
+    REPLAY_LIMITS.bytes = mongoose.mongo.BSON.calculateObjectSize(base) - 1;
+    const counts: number[] = [];
+    try {
+      await recordStep(boardId, base, new Date(0));
+      for (let i = 1; i <= 20; i += 1) {
+        await recordStep(boardId, small(i), new Date(i));
+        counts.push((await replaySteps(boardId)).length);
+      }
+    } finally {
+      REPLAY_LIMITS.bytes = saved.bytes;
+    }
+    assert.deepEqual(counts.slice(0, 5), [2, 3, 4, 5, 6], "small steps are kept as they are");
+    assert.ok(Math.max(...counts) < 15, "and folded in once they add up");
+    assert.deepEqual(play(await replaySteps(boardId)), play([base, small(20)]));
+  });
 });
 
 describe("watching a replay", () => {
