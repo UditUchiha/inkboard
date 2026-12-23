@@ -170,7 +170,7 @@ describe("drawing the board from tiles", () => {
     const render = make();
     render();
     render();
-    const calls = render({ selectedId: "r" });
+    const calls = render({ selectedIds: ["r"] });
     assert.ok(calls.lastIndexOf("strokeRect") > calls.lastIndexOf("drawImage"), "the selection's dashed box");
   });
 });

@@ -6,9 +6,11 @@ import { CLASSROOM_TOAST, FRAME_COPY_GAP } from "../constants/editor";
 import { canChange, clampShift, staysInside } from "../lib/elements/classroom";
 import type { Zone } from "../lib/elements/classroom";
 import { copyGroup, moveGroup } from "../lib/elements/connectors";
-import { isFrame, withContents } from "../lib/elements/elements";
+import { isFrame } from "../lib/elements/elements";
 import { stackKey } from "../lib/elements/order";
 import { copyOffset } from "../lib/elements/placement";
+import { NOTHING_SELECTED, selectionGroup } from "../lib/elements/selection";
+import type { SelectedIds } from "../lib/elements/selection";
 import { getSelectionBox, resizeElement, uncropImage } from "../lib/elements/transform";
 import type { BoardStore } from "../lib/sync/store";
 
@@ -17,7 +19,9 @@ interface SelectionActionsOptions {
   elements: BoardElement[];
   selected: BoardElement | null;
   selectedId: string | null;
-  setSelectedId: (id: string | null) => void;
+  selectedIds: SelectedIds;
+  setSelectedIds: (ids: SelectedIds) => void;
+  selectMany: (ids: SelectedIds) => void;
   zone: Zone;
   readOnly: boolean;
   zoom: number;
@@ -29,43 +33,54 @@ export function useSelectionActions({
   elements,
   selected,
   selectedId,
-  setSelectedId,
+  selectedIds,
+  setSelectedIds,
+  selectMany,
   zone,
   readOnly,
   zoom,
   toastWithUndo,
 }: SelectionActionsOptions) {
-  const selectedGroup = useCallback(() => {
-    const element = selectedId && store.getElement(selectedId);
-    // In classroom mode, a student can't change what isn't in their frame, even picked from the outline.
-    return element && canChange(element, zone) ? withContents(store.getElements(), element) : [];
-  }, [selectedId, store, zone]);
+  const selectedGroup = useCallback(
+    () => selectionGroup(store.getElements(), selectedIds, zone),
+    [selectedIds, store, zone],
+  );
+
+  const selectAll = () =>
+    selectMany(
+      store
+        .getElements()
+        .filter((element) => canChange(element, zone))
+        .map((element) => element.id),
+    );
 
   const deleteSelected = useCallback(() => {
     const group = selectedGroup();
     if (group.length === 0) return;
     // Connectors attached to what's deleted stay where they're drawn (the store lets go of them).
     store.commit({ undo: { upsert: group }, redo: { remove: group.map((element) => element.id) } });
-    setSelectedId(null);
-    if (group.length > 1) {
+    setSelectedIds(NOTHING_SELECTED);
+    if (selectedIds.length > 1) toastWithUndo(`${group.length} ${group.length === 1 ? "element" : "elements"} deleted`);
+    else if (group.length > 1) {
       const count = group.length - 1;
       toastWithUndo(`Frame and ${count} ${count === 1 ? "element" : "elements"} in it deleted`);
     }
-  }, [selectedGroup, store, setSelectedId, toastWithUndo]);
+  }, [selectedGroup, selectedIds, store, setSelectedIds, toastWithUndo]);
 
   const duplicateSelected = useCallback(() => {
     const group = selectedGroup();
     if (group.length === 0) return;
     // A frame's copy goes beside it, so the two don't overlap and claim each other's contents.
-    const [dx, dy] = isFrame(group[0]) ? copyOffset(store.getElements(), group, FRAME_COPY_GAP) : [16, 16];
+    const [dx, dy] = group.some(isFrame) ? copyOffset(store.getElements(), group, FRAME_COPY_GAP) : [16, 16];
     const copies = copyGroup(store.getElements(), group, dx, dy);
     if (!copies.every((copy) => staysInside(copy, zone))) {
       toast("There's no room for a copy inside your frame there. Move it first.", { id: CLASSROOM_TOAST });
       return;
     }
     store.commit({ undo: { remove: copies.map((copy) => copy.id) }, redo: { upsert: copies } });
-    setSelectedId(copies[0].id);
-  }, [selectedGroup, store, zone, setSelectedId]);
+    // What was brought along inside a frame isn't selected with it.
+    setSelectedIds(copies.filter((_, i) => selectedIds.includes(group[i]!.id)).map((copy) => copy.id));
+  }, [selectedGroup, selectedIds, store, zone, setSelectedIds]);
 
   // Only the stacking key changes, so it merges with anyone else's edits to the element.
   const moveSelected = useCallback(
@@ -132,6 +147,7 @@ export function useSelectionActions({
 
   return {
     selectedGroup,
+    selectAll,
     deleteSelected,
     duplicateSelected,
     moveSelected,

@@ -3,8 +3,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import type { RefObject } from "react";
 import { toast } from "sonner";
 import type { AppSocket } from "../../../providers/SocketProvider";
-import { BoardFileError, dataUrlToBlob, isBoardFile, placeElements, readBoardFile } from "../lib/files/boardFile";
+import { BoardFileError, isBoardFile, placeElements, readBoardFile } from "../lib/files/boardFile";
 import type { ParsedBoardFile } from "../lib/files/boardFile";
+import { uploadPictures } from "../lib/files/boardPictures";
 import { MAX_ELEMENTS_PER_BOARD } from "../constants/board";
 import type { ToolId } from "../constants/board";
 import { isTypingTarget } from "../lib/domTargets";
@@ -104,37 +105,8 @@ export function useImageImport({
       }
 
       const progress = toast.loading(`Importing ${file.name}…`);
-      const uploaded = new Map<string, string>();
-      const failures: string[] = [];
-      const wanted = new Set(
-        parsed.elements.filter((element) => element.type === "image").map((element) => element.imageId),
-      );
-      if (!local) {
-        for (const oldId of wanted) {
-          const url = parsed.pictures.get(oldId);
-          if (!url) continue;
-          try {
-            const blob = dataUrlToBlob(url);
-            const picked = await prepareImage(new File([blob], "picture", { type: blob.type }));
-            const id = await uploadImage(socket, boardId, picked);
-            primeImage(id, picked.blob);
-            if (picked.small) primeImage(id, picked.small, { small: true });
-            uploaded.set(oldId, id);
-          } catch (error) {
-            failures.push(
-              error instanceof ImageError || error instanceof BoardFileError
-                ? error.message
-                : "The picture couldn't be uploaded.",
-            );
-          }
-        }
-      }
-
-      const kept = parsed.elements.flatMap((element): BoardElement[] => {
-        if (element.type !== "image") return [element];
-        // The assertion: `has` has just said the id is there.
-        return uploaded.has(element.imageId) ? [{ ...element, imageId: uploaded.get(element.imageId)! }] : [];
-      });
+      const pictures = local ? new Map<string, string>() : parsed.pictures;
+      const { kept, failures } = await uploadPictures(parsed.elements, pictures, socket, boardId);
       const missing = parsed.elements.length - kept.length;
       const why = local ? "Save this board to your account to import pictures." : (failures[0] ?? "");
       if (kept.length === 0) {

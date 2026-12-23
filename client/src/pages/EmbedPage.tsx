@@ -7,6 +7,7 @@ import { FullPageLoader, FullPageMessage } from "../components/RouteGuards";
 import { APP_NAME } from "../config";
 import { BoardCanvas } from "../features/board/components/BoardCanvas";
 import { DEFAULT_STYLE } from "../features/board/constants/board";
+import { NOTHING_SELECTED } from "../features/board/lib/elements/selection";
 import { createEditorStore } from "../features/board/lib/sync/editorStore";
 import { getSceneBounds } from "../features/board/lib/elements/elements";
 import { fitViewport } from "../features/board/lib/elements/geometry";
@@ -95,7 +96,7 @@ function EmbeddedBoard({ boardId }: { boardId: string }) {
         style={DEFAULT_STYLE}
         viewport={viewport}
         onViewportChange={setViewport}
-        selectedId={null}
+        selectedIds={NOTHING_SELECTED}
         onSelect={NOOP}
         onEditText={NOOP}
         spacePressed={false}

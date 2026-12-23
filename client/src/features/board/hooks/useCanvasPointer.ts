@@ -17,25 +17,20 @@ import {
   staysInside,
 } from "../lib/elements/classroom";
 import type { Zone } from "../lib/elements/classroom";
-import {
-  createElement,
-  createNote,
-  elementAt,
-  newId,
-  nextFrameName,
-  translate,
-  withContents,
-} from "../lib/elements/elements";
+import { createElement, createNote, elementAt, newId, nextFrameName, translate } from "../lib/elements/elements";
 import {
   appendPoints,
   constrainEnd,
   hasDragged,
+  normalizeRect,
   pinchViewport,
   pressRole,
   stalePointers,
   toWorld,
 } from "../lib/elements/geometry";
-import type { Viewport, XY } from "../lib/elements/geometry";
+import type { Rect, Viewport, XY } from "../lib/elements/geometry";
+import { NOTHING_SELECTED, selectionGroup, toggled } from "../lib/elements/selection";
+import type { SelectedIds } from "../lib/elements/selection";
 import { cropImage, getSelectionBox, resizeElement, rotateElement } from "../lib/elements/transform";
 import type { BoardStore } from "../lib/sync/store";
 import { NO_HINT, useCanvasHints } from "./useCanvasHints";
@@ -56,10 +51,11 @@ interface CanvasPointerOptions {
   spacePressed: boolean;
   editingId?: string | undefined;
   selectedId: string | null;
+  selectedIds: SelectedIds;
   croppingId: string | null;
   zone?: Zone;
   onViewportChange: (next: Viewport | ((current: Viewport) => Viewport)) => void;
-  onSelect: (id: string | null) => void;
+  onSelect: (ids: SelectedIds) => void;
   onEditText: (edit: TextEdit) => void;
   onCursorMove: (point: XY | null) => void;
   onPlaceComment?: ((point: XY) => void) | undefined;
@@ -77,6 +73,7 @@ export function useCanvasPointer({
   spacePressed,
   editingId,
   selectedId,
+  selectedIds,
   croppingId,
   zone,
   onViewportChange,
@@ -92,6 +89,7 @@ export function useCanvasPointer({
   const [hovering, setHovering] = useState(false);
   const [handle, setHandle] = useState<string | null>(null);
   const [turning, setTurning] = useState(false);
+  const [marquee, setMarquee] = useState<Rect | null>(null);
   const gesture = useRef<Gesture | null>(null);
   const pointers = useRef(new Map<number, Held>());
   // Pointer handlers read the latest props from here instead of re-binding.
@@ -111,6 +109,7 @@ export function useCanvasPointer({
     setTurning,
     setHandle,
     setHint,
+    setMarquee,
     onSelect,
     onFrameDrawn,
   });
@@ -122,6 +121,7 @@ export function useCanvasPointer({
     editingId,
     hovering,
     selectedId,
+    selectedIds,
     handle,
     finishGesture,
     zone,
@@ -142,7 +142,7 @@ export function useCanvasPointer({
   function startDraw(element: BoardElement, screen: XY, extra?: { select?: boolean }) {
     const pen = element.type === "pen";
     gesture.current = { kind: "draw", element, startScreen: screen, created: pen, done: [], ...extra };
-    onSelect(null);
+    onSelect(NOTHING_SELECTED);
     if (pen) store.apply({ upsert: [element] });
   }
 
@@ -263,6 +263,7 @@ export function useCanvasPointer({
         // A handle on the selected element beats what's under it, bar a connection dot beside a line's end (see
         // selectPress).
         const { selected, handle: grabbed, grab } = selectPress(world, vp);
+        const { selectedIds: chosen } = latest.current;
         if (grabbed) {
           // The assertions here and below: a handle is found only on the selected element, so there is one.
           // The cast: only a box has a pad, and the `?? 0` is for a line, which has none.
@@ -283,14 +284,30 @@ export function useCanvasPointer({
         }
         // Dragging from a connection dot draws an arrow out of that side, even with another arrow pinned there (see
         // dotGrab).
-        if (grab) {
+        if (grab && !event.shiftKey) {
           startConnector("arrow", world, screen, vp, activeStyle, { select: true });
           return;
         }
         const hit = pick(world, vp);
-        onSelect(hit?.id ?? null);
-        if (hit) gesture.current = { kind: "move", startScreen: screen, start: world, id: hit.id, current: null };
-        else startPan(screen);
+        if (hit && event.shiftKey) {
+          onSelect(toggled(chosen, hit.id));
+          return;
+        }
+        if (hit) {
+          const among = chosen.length > 1 && chosen.includes(hit.id);
+          const ids = among ? chosen : [hit.id];
+          if (!among) onSelect(ids);
+          const alone = among ? hit.id : undefined;
+          gesture.current = { kind: "move", startScreen: screen, start: world, ids, alone, current: null };
+          return;
+        }
+        if (!event.shiftKey) onSelect(NOTHING_SELECTED);
+        if (event.pointerType === "touch") {
+          startPan(screen); // a finger has no wheel or space bar to pan with
+          return;
+        }
+        const keep = event.shiftKey ? chosen : NOTHING_SELECTED;
+        gesture.current = { kind: "marquee", startScreen: screen, start: world, area: null, keep };
         return;
       }
       case "eraser":
@@ -425,12 +442,12 @@ export function useCanvasPointer({
       case "move": {
         if (!g.originals) {
           if (!hasDragged(g.startScreen, screen)) return;
-          const grabbed = store.getElement(g.id);
-          if (!grabbed) {
+          const group = selectionGroup(store.getElements(), g.ids, latest.current.zone);
+          if (group.length === 0) {
             finishGesture({ cancelled: true });
             return;
           }
-          g.originals = withContents(store.getElements(), grabbed);
+          g.originals = group;
           g.ready = readyToMove(store.getElements(), g.originals);
         }
         // Whatever someone removes mid-drag stays removed.
@@ -451,6 +468,11 @@ export function useCanvasPointer({
         g.current = moved;
         return;
       }
+      case "marquee":
+        if (!g.area && !hasDragged(g.startScreen, screen)) return;
+        g.area = normalizeRect(g.start.x, g.start.y, world.x, world.y);
+        setMarquee(g.area);
+        return;
       case "transform": {
         // A click on a handle with a shaky hand doesn't turn or resize anything (or add an undo step).
         if (!g.current && !hasDragged(g.startScreen, screen)) return;
@@ -519,6 +541,7 @@ export function useCanvasPointer({
     hovering,
     handle,
     turning,
+    marquee,
     hint,
     latest,
     handlers: {

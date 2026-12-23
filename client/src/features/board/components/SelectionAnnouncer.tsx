@@ -3,6 +3,7 @@ import { describeElement } from "../lib/elements/elementLabels";
 
 export interface SelectionAnnouncerProps {
   selected: BoardElement | null;
+  selectedCount: number;
   connectTo: BoardElement | null;
   connectIndex: number;
   connectCount: number;
@@ -12,11 +13,16 @@ export interface SelectionAnnouncerProps {
 // Announces what's selected, or the shape on offer while connecting; shown to all under the toolbar.
 export function SelectionAnnouncer({
   selected,
+  selectedCount,
   connectTo,
   connectIndex,
   connectCount,
   getElement,
 }: SelectionAnnouncerProps) {
+  let selection = "";
+  if (selected) selection = `Selected: ${describeElement(selected, getElement)}`;
+  else if (selectedCount > 1) selection = `${selectedCount} elements selected`;
+
   return (
     <div
       role="status"
@@ -28,9 +34,7 @@ export function SelectionAnnouncer({
     >
       {connectTo
         ? `Arrow to ${describeElement(connectTo)} (${connectIndex + 1} of ${connectCount}). Tab for the next, Enter to draw it, Esc to stop.`
-        : selected
-          ? `Selected: ${describeElement(selected, getElement)}`
-          : ""}
+        : selection}
     </div>
   );
 }

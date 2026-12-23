@@ -8,10 +8,12 @@ import { DEFAULT_STYLE } from "../constants/board";
 import type { ToolId } from "../constants/board";
 import type { DialogName } from "../constants/editor";
 import { canChange } from "../lib/elements/classroom";
+import { NOTHING_SELECTED } from "../lib/elements/selection";
 import { useBoardSnapshot } from "../lib/sync/store";
 import type { BoardStore } from "../lib/sync/store";
 import type { BoardSync } from "../hooks/useBoardSync";
 import { useBoardShortcuts } from "../hooks/useBoardShortcuts";
+import { useClipboard } from "../hooks/useClipboard";
 import { useClassroomZone } from "../hooks/useClassroomZone";
 import { useCommentsUi } from "../hooks/useCommentsUi";
 import { useEditorActions } from "../hooks/useEditorActions";
@@ -21,6 +23,7 @@ import { useLinkedPanels } from "../hooks/useLinkedPanels";
 import { useFullscreen } from "../hooks/useFullscreen";
 import { useOtherPeople } from "../hooks/useOtherPeople";
 import { usePresenting } from "../hooks/usePresenting";
+import { useSelection } from "../hooks/useSelection";
 import { useSuggestionsUi } from "../hooks/useSuggestionsUi";
 import { useStyleInspector } from "../hooks/useStyleInspector";
 import { useUndoToast } from "../hooks/useUndoToast";
@@ -68,19 +71,14 @@ export function BoardEditor({ store, sync, user, local = null, initialTool = "pe
 
   const [tool, setTool] = useState(initialTool);
   const [style, setStyle] = useState(DEFAULT_STYLE);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [spacePressed, setSpacePressed] = useState(false);
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [dialog, setDialog] = useState<DialogName | null>(null);
   const [uiHidden, setUiHidden] = useState(false);
   const { fullscreen, toggle: toggleFullscreen } = useFullscreen();
-  // Cropping a picture: its handles crop instead of resize; selecting anything else ends it.
-  const [croppingId, setCroppingId] = useState<string | null>(null);
-  const [croppedSelection, setCroppedSelection] = useState(selectedId);
-  if (selectedId !== croppedSelection) {
-    setCroppedSelection(selectedId);
-    setCroppingId(null);
-  }
+  const elementById = useMemo(() => new Map(elements.map((element) => [element.id, element])), [elements]);
+  const picked = useSelection(elementById, setTool);
+  const { selectedIds, selectedId, setSelectedIds, setSelectedId, changeTool, selectElement, croppingId } = picked;
   const fileInput = useRef<HTMLInputElement>(null);
   const boardFileInput = useRef<HTMLInputElement>(null);
 
@@ -89,7 +87,6 @@ export function BoardEditor({ store, sync, user, local = null, initialTool = "pe
   const inspector = useStyleInspector(store, selectedId, vp);
   const linked = useLinkedPanels({ role, isMember, local: Boolean(local), board, setDialog });
   const selected = selectedId ? (store.getElement(selectedId) ?? null) : null;
-  const elementById = useMemo(() => new Map(elements.map((element) => [element.id, element])), [elements]);
   const getElement = useCallback((id: string) => elementById.get(id), [elementById]);
   const { classroom, classroomOn, student, myFrame, zone, frameClaims, keepInZone } = useClassroomZone({
     sync,
@@ -111,10 +108,6 @@ export function BoardEditor({ store, sync, user, local = null, initialTool = "pe
 
   if (!canComment && tool === "comment") setTool("pen");
 
-  const changeTool = useCallback((next: ToolId) => {
-    setTool(next);
-    if (next !== "select") setSelectedId(null);
-  }, []);
   const castVote = useVotingTool({ store, sync, readOnly, setTool, changeTool });
   const slideshow = usePresenting({
     sync,
@@ -127,11 +120,6 @@ export function BoardEditor({ store, sync, user, local = null, initialTool = "pe
   const { slides, presenting, shownFrame, setSlide, stopPresenting, sendLaser } = slideshow;
   const toastWithUndo = useUndoToast(store);
 
-  // Select tool, so the element's own panel shows (Delete, Duplicate) and Enter edits it.
-  const selectElement = useCallback((id: string) => {
-    setTool("select");
-    setSelectedId(id);
-  }, []);
   const actions = useEditorActions({
     store,
     sync,
@@ -139,7 +127,10 @@ export function BoardEditor({ store, sync, user, local = null, initialTool = "pe
     elements,
     selected,
     selectedId,
+    selectedIds,
+    setSelectedIds,
     setSelectedId,
+    selectMany: picked.selectMany,
     selectElement,
     setDialog,
     tool,
@@ -166,12 +157,25 @@ export function BoardEditor({ store, sync, user, local = null, initialTool = "pe
     setTool,
     setSelectedId,
   });
+  useClipboard({
+    store,
+    socket: sync.socket,
+    boardId: board.id,
+    readOnly,
+    canAddImages,
+    zone,
+    view: vp.view,
+    selectedGroup: selection.selectedGroup,
+    deleteSelected: selection.deleteSelected,
+    selectMany: picked.selectMany,
+  });
   useBoardShortcuts({
     store,
     readOnly,
     canComment,
     canAddImages,
     selectedId,
+    hasSelection: selectedIds.length > 0,
     connecting: Boolean(connect.connectTo),
     fileInput,
     actions: {
@@ -216,8 +220,8 @@ export function BoardEditor({ store, sync, user, local = null, initialTool = "pe
               viewport={viewport}
               onViewportChange={changeViewport}
               // A student's selection of what they can't change (picked from the outline) has no handles to drag.
-              selectedId={selected && !canChange(selected, zone) ? null : selectedId}
-              onSelect={setSelectedId}
+              selectedIds={selected && !canChange(selected, zone) ? NOTHING_SELECTED : selectedIds}
+              onSelect={setSelectedIds}
               connectTargetId={connect.connectTo?.id}
               editingId={text.editing?.element.id}
               onEditText={text.editText}
@@ -277,13 +281,14 @@ export function BoardEditor({ store, sync, user, local = null, initialTool = "pe
         />
         <ElementList
           elements={elements}
-          selectedId={selectedId}
+          selectedIds={selectedIds}
           onSelect={selectElement}
           open={outlineOpen && !presenting && !uiHidden}
           onOpenChange={setOutlineOpen}
         />
         <SelectionAnnouncer
           selected={selected}
+          selectedCount={selectedIds.length}
           connectTo={connect.connectTo}
           connectIndex={connect.connectIndex}
           connectCount={connect.connectOptions.length}
@@ -354,10 +359,11 @@ export function BoardEditor({ store, sync, user, local = null, initialTool = "pe
           style={style}
           setStyle={setStyle}
           selected={selected}
+          selectedCount={selectedIds.length}
           zone={zone}
           actions={actions}
           cropping={croppingId !== null}
-          onToggleCrop={() => setCroppingId((id) => (id ? null : selectedId))}
+          onToggleCrop={() => picked.setCroppingId((id) => (id ? null : selectedId))}
           isMember={isMember}
           local={Boolean(local)}
           classroom={classroom}

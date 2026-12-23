@@ -5,6 +5,7 @@ import type { BoardMeta } from "../../../lib/api";
 import type { Style, ToolId } from "../constants/board";
 import type { DialogName } from "../constants/editor";
 import type { Zone } from "../lib/elements/classroom";
+import type { SelectedIds } from "../lib/elements/selection";
 import type { BoardStore } from "../lib/sync/store";
 import type { BoardSync } from "./useBoardSync";
 import { useBoardCommands } from "./useBoardCommands";
@@ -23,7 +24,10 @@ interface EditorActionsOptions {
   elements: BoardElement[];
   selected: BoardElement | null;
   selectedId: string | null;
+  selectedIds: SelectedIds;
+  setSelectedIds: (ids: SelectedIds) => void;
   setSelectedId: (id: string | null) => void;
+  selectMany: (ids: SelectedIds) => void;
   selectElement: (id: string) => void;
   setDialog: Dispatch<SetStateAction<DialogName | null>>;
   tool: ToolId;
@@ -46,7 +50,10 @@ export function useEditorActions({
   elements,
   selected,
   selectedId,
+  selectedIds,
+  setSelectedIds,
   setSelectedId,
+  selectMany,
   selectElement,
   setDialog,
   tool,
@@ -66,7 +73,9 @@ export function useEditorActions({
     elements,
     selected,
     selectedId,
-    setSelectedId,
+    selectedIds,
+    setSelectedIds,
+    selectMany,
     zone,
     readOnly,
     zoom: viewport.zoom,

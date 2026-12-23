@@ -6,19 +6,20 @@ import { IconButton } from "../../../components/Button";
 import { describeElement } from "../lib/elements/elementLabels";
 import { boardOutline } from "../lib/elements/order";
 import type { OutlineNode } from "../lib/elements/order";
+import type { SelectedIds } from "../lib/elements/selection";
 
 // Capped to keep the page light on a big board; the rest are reachable by selecting on the canvas.
 const MAX_LISTED = 200;
 
 export interface ElementListProps {
   elements: BoardElement[];
-  selectedId: string | null;
-  onSelect: (id: string) => void;
+  selectedIds: SelectedIds;
+  onSelect: (id: string, add: boolean) => void; // `add`: to what's selected already, or taken out of it
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
-export function ElementList({ elements, selectedId, onSelect, open, onOpenChange }: ElementListProps) {
+export function ElementList({ elements, selectedIds, onSelect, open, onOpenChange }: ElementListProps) {
   // Only while open, and when the board is quiet rather than on every drag step.
   const settled = useDeferredValue(elements);
   const { outline, find } = useMemo(() => {
@@ -34,11 +35,11 @@ export function ElementList({ elements, selectedId, onSelect, open, onOpenChange
         <li key={element.id}>
           <button
             type="button"
-            aria-pressed={element.id === selectedId}
-            onClick={() => onSelect(element.id)}
+            aria-pressed={selectedIds.includes(element.id)}
+            onClick={(event) => onSelect(element.id, event.shiftKey)}
             className={clsx(
               "block w-full truncate rounded-lg px-3 py-1.5 text-left text-sm hover:bg-ink/6",
-              element.id === selectedId && "bg-signal/10 font-medium",
+              selectedIds.includes(element.id) && "bg-signal/10 font-medium",
             )}
           >
             {describeElement(element, find)}

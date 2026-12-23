@@ -15,6 +15,7 @@ const ARROW_KEYS: Record<string, [dx: number, dy: number]> = {
 };
 
 export type ShortcutActions = {
+  selectAll: () => void;
   duplicateSelected: () => void;
   moveSelected: (where: StackMove) => void;
   deleteSelected: () => void;
@@ -39,6 +40,7 @@ export type ShortcutOptions = {
   canComment: boolean;
   canAddImages: boolean;
   selectedId: string | null;
+  hasSelection: boolean; // one element or several
   // An arrow from the selection is being connected from the keyboard: Tab, arrows, Enter and Esc are its.
   connecting: boolean;
   fileInput: RefObject<HTMLInputElement | null>;
@@ -71,9 +73,11 @@ export function useBoardShortcuts({
   canComment,
   canAddImages,
   selectedId,
+  hasSelection,
   connecting,
   fileInput,
   actions: {
+    selectAll,
     duplicateSelected,
     moveSelected,
     deleteSelected,
@@ -103,6 +107,7 @@ export function useBoardShortcuts({
   const withModifier: Record<string, (event: KeyboardEvent) => void> = {
     z: (event) => (event.shiftKey ? store.redo() : store.undo()),
     y: () => store.redo(),
+    a: selectAll,
     d: duplicateSelected,
     // Shift + ] and Shift + [ read as } and { on most layouts.
     "]": (event) => moveSelected(event.shiftKey ? "front" : "forward"),
@@ -137,7 +142,7 @@ export function useBoardShortcuts({
       const editable = element?.type === "text" || element?.type === "sticky" || (element && isConnector(element));
       if (editable) setEditing({ element, isNew: false });
       // With nothing to edit, a drawing tool puts down what it draws (drawing without a pointer).
-      else if (!element) placeWithTool();
+      else if (!hasSelection) placeWithTool();
     },
     k: startConnect,
     "?": () => setDialog("shortcuts"),
@@ -155,7 +160,7 @@ export function useBoardShortcuts({
   };
 
   if (readOnly) {
-    for (const key of ["z", "y", "d", "]", "}", "[", "{", "arrowup", "arrowdown", "arrowleft", "arrowright"]) {
+    for (const key of ["z", "y", "a", "d", "]", "}", "[", "{", "arrowup", "arrowdown", "arrowleft", "arrowright"]) {
       delete withModifier[key];
     }
     for (const key of ["delete", "backspace", "enter", "k"]) delete plain[key];
@@ -184,7 +189,7 @@ export function useBoardShortcuts({
       if (isNativePress(event)) return;
       if (key === " ") event.preventDefault();
       plain[key]();
-    } else if (ARROW_KEYS[event.key] && selectedId && !readOnly) {
+    } else if (ARROW_KEYS[event.key] && hasSelection && !readOnly) {
       event.preventDefault();
       const step = event.shiftKey ? 10 : 1;
       nudgeSelected(ARROW_KEYS[event.key][0] * step, ARROW_KEYS[event.key][1] * step);
