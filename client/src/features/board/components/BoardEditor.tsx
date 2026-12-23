@@ -7,6 +7,7 @@ import { getGuest } from "../../../lib/guest";
 import { DEFAULT_STYLE } from "../constants/board";
 import type { ToolId } from "../constants/board";
 import type { DialogName } from "../constants/editor";
+import { boardAccess } from "../lib/access";
 import { canChange } from "../lib/elements/classroom";
 import { NOTHING_SELECTED } from "../lib/elements/selection";
 import { useBoardSnapshot } from "../lib/sync/store";
@@ -20,7 +21,6 @@ import { useEditorActions } from "../hooks/useEditorActions";
 import { useEditorViewport, useRevealInView } from "../hooks/useEditorViewport";
 import { useImageImport } from "../hooks/useImageImport";
 import { useLinkedPanels } from "../hooks/useLinkedPanels";
-import { useFullscreen } from "../hooks/useFullscreen";
 import { useOtherPeople } from "../hooks/useOtherPeople";
 import { usePresenting } from "../hooks/usePresenting";
 import { useSelection } from "../hooks/useSelection";
@@ -30,17 +30,19 @@ import { useUndoToast } from "../hooks/useUndoToast";
 import { useVotingTool } from "../hooks/useVotingTool";
 import { BoardCanvas } from "./BoardCanvas";
 import { BoardOverlays } from "./BoardOverlays";
-import { EditorChrome } from "./EditorChrome";
-import { HiddenUiPill } from "./HiddenUiPill";
 import { EditorDialogs } from "./EditorDialogs";
+import { EditorHeader } from "./EditorHeader";
 import { ElementList } from "./ElementList";
 import { FileInputs } from "./FileInputs";
+import { HiddenUiPill } from "./HiddenUiPill";
 import { Presenter } from "./Presenter";
 import { RemoteCursors } from "./RemoteCursors";
 import { ReplayPlayer } from "./ReplayPlayer";
 import { SelectionAnnouncer } from "./SelectionAnnouncer";
+import { SidePanels } from "./SidePanels";
 import { StyleInspector } from "./StyleInspector";
 import { styleTarget } from "./StylePanel";
+import { ToolbarStack } from "./ToolbarStack";
 
 // The canvas only redraws when its own props change, not for every pointer or cursor message elsewhere.
 const MemoBoardCanvas = memo(BoardCanvas);
@@ -56,17 +58,9 @@ export interface BoardEditorProps {
 // `local` is a guest's scratch board in the browser: no server, so sharing, history and comments give way to "Save
 // board".
 export function BoardEditor({ store, sync, user, local = null, initialTool = "pen" }: BoardEditorProps) {
-  const { elements, canUndo, canRedo } = useBoardSnapshot(store);
+  const { elements } = useBoardSnapshot(store);
   // The cast: the editor is only shown once the board's details are there (a scratch board has them from the start).
   const { meta: board, setMeta, role } = sync as BoardSync & { meta: BoardMeta };
-  // Suggesters draw too, but what they do is sent as suggestions (see suggesting.ts), so the board's own settings
-  // aren't theirs.
-  const readOnly = role === "viewer";
-  const suggesting = role === "suggester";
-  const isMember = role === "owner" || role === "editor";
-  // Comments are for signed-in people, viewers and suggesters included.
-  const commentsEnabled = Boolean(user) && !local;
-  const canComment = commentsEnabled;
   const selfId = user?.id ?? getGuest().id;
 
   const [tool, setTool] = useState(initialTool);
@@ -75,8 +69,11 @@ export function BoardEditor({ store, sync, user, local = null, initialTool = "pe
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [dialog, setDialog] = useState<DialogName | null>(null);
   const [uiHidden, setUiHidden] = useState(false);
-  const { fullscreen, toggle: toggleFullscreen } = useFullscreen();
   const elementById = useMemo(() => new Map(elements.map((element) => [element.id, element])), [elements]);
+  const classroomZone = useClassroomZone({ sync, store, local: Boolean(local), elementById });
+  const { classroom, classroomOn, student, myFrame, zone, frameClaims, keepInZone } = classroomZone;
+  const access = boardAccess({ role, signedIn: Boolean(user), local: Boolean(local), student });
+  const { readOnly, suggesting, isMember, canComment, canAddImages } = access;
   const picked = useSelection(elementById, setTool);
   const { selectedIds, selectedId, setSelectedIds, setSelectedId, changeTool, selectElement, croppingId } = picked;
   const fileInput = useRef<HTMLInputElement>(null);
@@ -88,20 +85,12 @@ export function BoardEditor({ store, sync, user, local = null, initialTool = "pe
   const linked = useLinkedPanels({ role, isMember, local: Boolean(local), board, setDialog });
   const selected = selectedId ? (store.getElement(selectedId) ?? null) : null;
   const getElement = useCallback((id: string) => elementById.get(id), [elementById]);
-  const { classroom, classroomOn, student, myFrame, zone, frameClaims, keepInZone } = useClassroomZone({
-    sync,
-    store,
-    local: Boolean(local),
-    elementById,
-  });
-  // A guest's scratch board lives in the browser, with nowhere to keep files; pictures can't be suggested.
-  const canAddImages = !readOnly && !local && !suggesting && !student;
   const suggestions = useSuggestionsUi({ sync, store, getElement, selfId, suggesting, canvasSize, changeViewport });
   const comments = useCommentsUi({
     sync,
     board,
     selfId,
-    enabled: commentsEnabled,
+    enabled: canComment,
     canvasSize,
     setViewport: vp.setViewport,
   });
@@ -152,7 +141,7 @@ export function BoardEditor({ store, sync, user, local = null, initialTool = "pe
     socket: sync.socket,
     boardId: board.id,
     local,
-    readOnly: readOnly || suggesting || student, // nothing pasted, dropped or imported is suggested, or a student's
+    readOnly: !access.canImport,
     view: vp.view,
     setTool,
     setSelectedId,
@@ -260,11 +249,8 @@ export function BoardEditor({ store, sync, user, local = null, initialTool = "pe
               elements={elements}
               viewport={viewport}
               canvasSize={canvasSize}
-              role={role}
+              access={access}
               selfId={selfId}
-              isMember={isMember}
-              commentsEnabled={commentsEnabled}
-              canComment={canComment}
               comments={comments}
               suggestions={suggestions}
               text={text}
@@ -301,58 +287,53 @@ export function BoardEditor({ store, sync, user, local = null, initialTool = "pe
         )}
         {!presenting && uiHidden && <HiddenUiPill onShow={() => setUiHidden(false)} />}
         {!presenting && !uiHidden && (
-          <EditorChrome
-            store={store}
-            sync={sync}
-            board={board}
-            setMeta={setMeta}
-            user={user}
-            local={local}
-            role={role}
-            readOnly={readOnly}
-            suggesting={suggesting}
-            student={student}
-            isMember={isMember}
-            canComment={canComment}
-            commentsEnabled={commentsEnabled}
-            canAddImages={canAddImages}
-            tool={tool}
-            onToolChange={changeTool}
-            elements={elements}
-            elementById={elementById}
-            panelOpen={showInspector}
-            onTogglePanel={inspector.toggle}
-            inspectorId={inspector.id}
-            styleButtonRef={inspector.button}
-            outlineOpen={outlineOpen}
-            onToggleOutline={() => setOutlineOpen((open) => !open)}
-            imageInput={fileInput}
-            boardFileInput={boardFileInput}
-            setDialog={setDialog}
-            classroom={classroom}
-            classroomOn={classroomOn}
-            myFrame={myFrame}
-            canUndo={canUndo}
-            canRedo={canRedo}
-            viewport={viewport}
-            vp={vp}
-            others={others}
-            comments={comments}
-            suggestions={suggestions}
-            linked={linked}
-            presenting={slideshow}
-            actions={actions}
-            fullscreen={fullscreen}
-            onToggleFullscreen={toggleFullscreen}
-            onHideUi={() => setUiHidden(true)}
-          />
+          <>
+            <EditorHeader
+              sync={sync}
+              board={board}
+              user={user}
+              local={local}
+              access={access}
+              isEmpty={elements.length === 0}
+              others={others}
+              vp={vp}
+              comments={comments}
+              suggestions={suggestions}
+              linked={linked}
+              slideshow={slideshow}
+              actions={actions}
+              boardFileInput={boardFileInput}
+              setDialog={setDialog}
+              onHideUi={() => setUiHidden(true)}
+            />
+            <ToolbarStack
+              store={store}
+              sync={sync}
+              boardId={board.id}
+              user={user}
+              access={access}
+              classroomZone={classroomZone}
+              tool={tool}
+              onToolChange={changeTool}
+              elements={elements}
+              elementById={elementById}
+              others={others}
+              vp={vp}
+              inspector={inspector}
+              outlineOpen={outlineOpen}
+              onToggleOutline={() => setOutlineOpen((open) => !open)}
+              actions={actions}
+              imageInput={fileInput}
+              setDialog={setDialog}
+            />
+            <SidePanels boardId={board.id} isMember={isMember} linked={linked} suggestions={suggestions} />
+          </>
         )}
       </div>
 
       {showInspector && (
         <StyleInspector
-          id={inspector.id}
-          onClose={inspector.close}
+          inspector={inspector}
           store={store}
           panelType={panelType}
           tool={tool}
@@ -360,13 +341,11 @@ export function BoardEditor({ store, sync, user, local = null, initialTool = "pe
           setStyle={setStyle}
           selected={selected}
           selectedCount={selectedIds.length}
-          zone={zone}
           actions={actions}
           cropping={croppingId !== null}
           onToggleCrop={() => picked.setCroppingId((id) => (id ? null : selectedId))}
-          isMember={isMember}
-          local={Boolean(local)}
-          classroom={classroom}
+          access={access}
+          classroomZone={classroomZone}
         />
       )}
 
@@ -379,12 +358,8 @@ export function BoardEditor({ store, sync, user, local = null, initialTool = "pe
         store={store}
         board={board}
         setMeta={setMeta}
-        role={role}
         user={user}
-        local={Boolean(local)}
-        readOnly={readOnly}
-        student={student}
-        canComment={canComment}
+        access={access}
         linkedInvite={linked.linkedInvite}
         visibleArea={vp.visibleArea}
         actions={actions}

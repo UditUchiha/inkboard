@@ -46,3 +46,5 @@ export function useClassroomZone({ sync, store, local, elementById }: ClassroomZ
 
   return { classroom, classroomOn, student, myFrame, zone, frameClaims, keepInZone };
 }
+
+export type ClassroomZone = ReturnType<typeof useClassroomZone>;

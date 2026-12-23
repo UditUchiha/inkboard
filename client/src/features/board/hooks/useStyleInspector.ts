@@ -40,3 +40,5 @@ export function useStyleInspector(store: BoardStore, selectedId: string | null, 
 
   return { open, id, button, onCanvasResize, toggle, close };
 }
+
+export type StyleInspectorState = ReturnType<typeof useStyleInspector>;

@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import { EyeOff, GraduationCap, Keyboard } from "lucide-react";
 import { IconButton } from "../../../components/Button";
-import type { Role } from "../../../lib/api";
+import type { BoardAccess } from "../lib/access";
 import { drawsOnBoard } from "../hooks/useBoardSync";
 import type { BoardSync } from "../hooks/useBoardSync";
 import { StartTimer } from "./BoardTimer";
@@ -10,26 +10,15 @@ import { StartVoting } from "./Voting";
 
 export interface BoardCornerToolsProps {
   sync: BoardSync & { unsaved?: boolean };
-  role: Role;
-  local: boolean;
-  readOnly: boolean;
-  isMember: boolean;
+  access: BoardAccess;
   classroomOn: boolean;
   onStartClassroom: () => void;
   onShortcuts: () => void;
 }
 
 // Bottom right: save status, and the buttons that start a shared mode.
-export function BoardCornerTools({
-  sync,
-  role,
-  local,
-  readOnly,
-  isMember,
-  classroomOn,
-  onStartClassroom,
-  onShortcuts,
-}: BoardCornerToolsProps) {
+export function BoardCornerTools({ sync, access, classroomOn, onStartClassroom, onShortcuts }: BoardCornerToolsProps) {
+  const { role, local, readOnly, isMember } = access;
   const canRun = !local && drawsOnBoard(role);
   const canManage = !local && isMember;
   const showTimer = canRun && !sync.timer;
