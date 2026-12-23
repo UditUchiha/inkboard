@@ -4,7 +4,7 @@ import { withChange } from "@inkboard/shared/suggestions";
 import type { SuggestionDraft } from "@inkboard/shared/suggestions";
 import type { Effect, Element as BoardElement, FieldGroup, Operation, Removal } from "@inkboard/shared/types";
 import { createBoardStore, newVersionNonce } from "./store";
-import type { BoardStore } from "./store";
+import type { BoardStore, BoardStoreOptions } from "./store";
 import type { Suggestion, SuggestionStore } from "./suggestions";
 
 // Suggest mode (docs/suggest-mode.md): edits go to the person's own copy, the editor's store, which keeps merging
@@ -23,6 +23,7 @@ export interface SuggesterOptions {
   send: (drafts: SuggestionDraft[], withdraw: string[]) => Promise<SuggestionPutReply>;
   onRefused?: (reply: { dropped: string[]; full?: "board" | "author" }) => void;
   delay?: number;
+  showSoon?: BoardStoreOptions["schedule"];
 }
 
 type Unconfirmed = { element?: BoardElement; removal?: Removal; batch: number };
@@ -36,8 +37,9 @@ export function createSuggester({
   send,
   onRefused = () => {},
   delay = SUGGEST_DELAY_MS,
+  showSoon = (publish) => publish(),
 }: SuggesterOptions) {
-  const board = createBoardStore();
+  const board = createBoardStore({ schedule: showSoon });
   // Changes not yet in a suggestion the server sent back; shown over the board on rebuild so nothing being sent
   // vanishes.
   const unconfirmed = new Map<string, Unconfirmed>();
