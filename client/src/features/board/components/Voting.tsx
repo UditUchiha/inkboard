@@ -123,7 +123,7 @@ export function VotesLayer({ voting, elements, viewport }: VotesLayerProps) {
             key={id}
             className={clsx(
               "absolute top-0 left-0 grid h-6 min-w-6 place-items-center rounded-full px-1.5 text-xs font-semibold shadow-md ring-2 ring-surface",
-              winner ? "bg-marker text-[#16213a]" : "bg-signal text-white",
+              winner ? "bg-marker text-[#16213a]" : "bg-accent text-on-accent",
             )}
             style={{ transform: `translate(${corner.x}px, ${corner.y}px) translate(-50%, -50%)` }}
           >

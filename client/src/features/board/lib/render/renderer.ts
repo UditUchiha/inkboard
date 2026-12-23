@@ -10,7 +10,14 @@ import rough from "roughjs";
 import type { RoughCanvas } from "roughjs/bin/canvas";
 import type { Moved } from "./drawCache";
 import { forgetResolvedConnectors, isConnector, resolveConnectors } from "../elements/connectors";
-import { FRAME_BORDER, FRAME_FILL, FRAME_LABEL_COLOR, LINE_HEIGHT, NOTE_TEXT_COLOR } from "../../constants/board";
+import {
+  FRAME_BORDER,
+  FRAME_FILL,
+  FRAME_FILL_DARK,
+  FRAME_LABEL_COLOR,
+  LINE_HEIGHT,
+  NOTE_TEXT_COLOR,
+} from "../../constants/board";
 import {
   arrowHeads,
   canRotate,
@@ -225,7 +232,7 @@ function drawNote(ctx: CanvasRenderingContext2D, element: StickyElement) {
 function drawFrame(ctx: CanvasRenderingContext2D, element: FrameElement) {
   const { x, y, width, height } = normalizeRect(element.x1, element.y1, element.x2, element.y2);
   ctx.save();
-  ctx.fillStyle = ink(FRAME_FILL);
+  ctx.fillStyle = ink === sameInk ? FRAME_FILL : FRAME_FILL_DARK;
   ctx.fillRect(x, y, width, height);
   const own = claimsNow.get(element.id)?.mine;
   ctx.strokeStyle = own ? ink(SELECTION_COLOR) : ink(FRAME_BORDER);
