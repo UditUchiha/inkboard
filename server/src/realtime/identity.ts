@@ -10,12 +10,7 @@ import type { RealtimeSocket } from "./types.ts";
 const GUEST_ID = /^g_[a-z0-9]{6,32}$/i;
 
 export function cleanGuestName(value: unknown) {
-  const name = cutText(
-    String(value ?? "")
-      .trim()
-      .replace(/\s+/g, " "),
-    40,
-  );
+  const name = cutText((typeof value === "string" ? value : "").trim().replace(/\s+/g, " "), 40);
   return name || "Guest";
 }
 

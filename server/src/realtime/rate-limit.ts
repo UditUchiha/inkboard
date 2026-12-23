@@ -1,6 +1,9 @@
 // Per connection: this many of an event at once, then this many more per second, so one person (or a script) can't make
 // the server do unbounded work. A busy editor sends a change every 40 ms and a cursor a few times that.
 export const LIMITS = {
+  // each join sends the whole board, up to 12 MB
+  join: { burst: 20, perSecond: 0.5 },
+  rename: { burst: 5, perSecond: 1 },
   op: { burst: 100, perSecond: 40 },
   cursor: { burst: 40, perSecond: 30 },
   viewport: { burst: 20, perSecond: 10 },

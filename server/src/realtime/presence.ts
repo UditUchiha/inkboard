@@ -6,15 +6,15 @@ import { announceClassroom } from "./modes.ts";
 
 // Who is where: pointers, views and following, presenting, and a guest's name.
 
-const finite = (value: unknown) => Number.isFinite(Number(value));
+const isFinite = (value: unknown): value is number => Number.isFinite(value);
 
 export function registerPresence(socket: RealtimeSocket, limits: SocketLimits) {
   socket.on("cursor", (payload) => {
     const boardId = socket.data.boardId;
     if (!boardId || !limits.cursor()) return;
-    const x = Number(payload?.x);
-    const y = Number(payload?.y);
-    const visible = Number.isFinite(x) && Number.isFinite(y);
+    const x = payload?.x;
+    const y = payload?.y;
+    const visible = isFinite(x) && isFinite(y);
     const laser = payload?.laser === true ? { laser: true as const } : {};
     socket
       .to(boardId)
@@ -24,29 +24,29 @@ export function registerPresence(socket: RealtimeSocket, limits: SocketLimits) {
   socket.on("viewport", (payload) => {
     const boardId = socket.data.boardId;
     if (!boardId || !limits.viewport()) return;
-    if (!(["x", "y", "zoom", "width", "height"] as const).every((key) => finite(payload?.[key]))) return;
-    const zoom = Number(payload!.zoom);
+    const { x, y, zoom, width, height, source: from } = payload ?? {};
+    if (!isFinite(x) || !isFinite(y) || !isFinite(zoom) || !isFinite(width) || !isFinite(height)) return;
     if (zoom <= 0) return;
     // `source`: whose own view this is, when taken from someone they follow (see useBoardSync)
-    const source = typeof payload!.source === "string" && payload!.source.length <= 64 ? payload!.source : socket.id;
+    const source = typeof from === "string" && from.length <= 64 ? from : socket.id;
     socket.to(boardId).volatile.emit("viewport", {
       boardId,
       socketId: socket.id,
       source,
-      x: Number(payload!.x),
-      y: Number(payload!.y),
+      x,
+      y,
       zoom,
-      width: Number(payload!.width),
-      height: Number(payload!.height),
+      width,
+      height,
     });
   });
 
   // someone started following this person: they send their view right away
   socket.on("viewport:request", (payload) => {
     const boardId = socket.data.boardId;
-    if (!limits.followRequest()) return;
-    const target = io.sockets.sockets.get(String(payload?.socketId ?? ""));
-    if (boardId && target?.data.boardId === boardId) target.emit("viewport:request", { boardId });
+    if (!boardId || !limits.followRequest() || typeof payload?.socketId !== "string") return;
+    const target = io.sockets.sockets.get(payload.socketId);
+    if (target?.data.boardId === boardId) target.emit("viewport:request", { boardId });
   });
 
   // the others follow the presenter's view (see useFollow)
@@ -58,7 +58,7 @@ export function registerPresence(socket: RealtimeSocket, limits: SocketLimits) {
   });
 
   socket.on("guest:rename", async (payload) => {
-    if (socket.data.user) return;
+    if (socket.data.user || !limits.rename()) return;
     socket.data.guest!.name = cleanGuestName(payload?.name);
     if (!socket.data.boardId) return;
     // a frame they claimed in classroom mode shows their new name
