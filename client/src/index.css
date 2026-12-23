@@ -6,52 +6,52 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 :root {
-  --paper: #f7f6fc;
-  --grid: #eeebf6;
-  --grid-major: #e5e0f1;
+  --paper: #f1f5f8;
+  --grid: #e6edf2;
+  --grid-major: #d8e2ea;
   --surface: #ffffff;
-  --surface-2: #f2effa;
-  --ink: #211d35;
-  --ink-soft: #37304e;
-  --graphite: #625c74;
-  --rule: #e0dcee;
-  --marker: #ffda76;
-  --signal: #5736ce;
-  --accent: #5938d3;
-  --accent-hover: #4627b4;
-  --accent-soft: #eee8ff;
+  --surface-2: #eaf0f5;
+  --ink: #16213a;
+  --ink-soft: #2c3a57;
+  --graphite: #55627a;
+  --rule: #d3dde6;
+  --marker: #ffd84d;
+  --signal: #2346c7;
+  --accent: #2346c7;
+  --accent-hover: #1a369e;
+  --accent-soft: #e2e9fd;
   --on-accent: #ffffff;
-  --ink-panel: #282044;
-  --on-ink-panel: #fcfaff;
-  --ink-panel-muted: #d9d1ef;
-  --danger: #c93a32;
+  --ink-panel: #14264d;
+  --on-ink-panel: #f7faff;
+  --ink-panel-muted: #b9c9e6;
+  --danger: #c0342c;
   --danger-solid: #c93a32; /* behind white text: 5.1:1 */
   --danger-solid-hover: #b0302a; /* darker, so white text only gains contrast: 6.4:1 */
-  --on-ink: #f6f8fb;
+  --on-ink: #f7faff;
   color-scheme: light;
 }
 
 [data-theme="dark"] {
-  --paper: #171426;
-  --grid: #211c33;
-  --grid-major: #2a2440;
-  --surface: #211d33;
-  --surface-2: #2c2642;
-  --ink: #f1edf9;
-  --ink-soft: #d7cde9;
-  --graphite: #b9afca;
-  --rule: #3c3455;
-  --marker: #ffda76;
-  --signal: #c0aaff;
-  --accent: #c0aaff;
-  --accent-hover: #d3c2ff;
-  --accent-soft: #372950;
-  --on-accent: #251341;
-  --ink-panel: #30234b;
-  --danger: #ff7a70;
+  --paper: #0f1c36;
+  --grid: #162647;
+  --grid-major: #1e3158;
+  --surface: #16264a;
+  --surface-2: #1f3260;
+  --ink: #e8f0fc;
+  --ink-soft: #c8d6ee;
+  --graphite: #a3b4d2;
+  --rule: #2b4170;
+  --marker: #ffd84d;
+  --signal: #8fb4ff;
+  --accent: #8fb4ff;
+  --accent-hover: #b0caff;
+  --accent-soft: #23396c;
+  --on-accent: #0c1a38;
+  --ink-panel: #0a1530;
+  --danger: #ff8379;
   --danger-solid: #c93a32;
   --danger-solid-hover: #b0302a;
-  --on-ink: #171426;
+  --on-ink: #0f1c36;
   color-scheme: dark;
 }
 

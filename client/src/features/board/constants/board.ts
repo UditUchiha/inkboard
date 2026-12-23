@@ -105,6 +105,8 @@ export const NOTE_TEXT_COLOR = "#16213a";
 export const NOTE_SIZE = 200; // a new note's side, in board units
 
 export const FRAME_FILL = "#ffffff";
+// A tint, so a frame is a little lighter than the page whatever its color; white turned to dark ink is near-black.
+export const FRAME_FILL_DARK = "rgba(255, 255, 255, 0.06)";
 export const FRAME_BORDER = "#c3c8d2";
 export const FRAME_LABEL_COLOR = "#5e6676";
 export const FRAME_LABEL_SIZE = 13; // screen pixels in the editor, board units in exports and thumbnails

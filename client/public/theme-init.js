@@ -17,7 +17,7 @@
     var tags = document.querySelectorAll('meta[name="theme-color"]');
     for (var i = 0; i < tags.length; i++) {
       tags[i].removeAttribute("media");
-      tags[i].setAttribute("content", theme === "dark" ? "#121b2e" : "#f3f6f4");
+      tags[i].setAttribute("content", theme === "dark" ? "#0f1c36" : "#f1f5f8");
     }
   } catch (error) {
     document.documentElement.dataset.theme = "light";

@@ -16,7 +16,7 @@ const ThemeContext = createContext<ThemeValue | null>(null);
 
 // The page color browsers show around the app (the paper color of each theme). index.html has one tag per
 // system theme; this makes them follow the theme that was chosen instead.
-const BROWSER_COLORS: Record<Theme, string> = { light: "#f3f6f4", dark: "#121b2e" };
+const BROWSER_COLORS: Record<Theme, string> = { light: "#f1f5f8", dark: "#0f1c36" };
 
 const systemPrefersDark = () => window.matchMedia("(prefers-color-scheme: dark)").matches;
 

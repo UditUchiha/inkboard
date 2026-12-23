@@ -18,7 +18,7 @@ const VISITOR_STYLE = { stroke: "#16213a", penSize: 6 };
 const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function loopElement(count: number): PenElement {
-  return { id: "maya-loop", type: "pen", pressure: false, stroke: "#7450d5", penSize: 4, points: LOOP.slice(0, count) };
+  return { id: "maya-loop", type: "pen", pressure: false, stroke: "#2346c7", penSize: 4, points: LOOP.slice(0, count) };
 }
 
 export default function DemoBoard() {

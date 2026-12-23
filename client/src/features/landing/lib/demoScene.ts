@@ -3,7 +3,7 @@ import type { Element as BoardElement, Point, ShapeElement, StickyElement, TextE
 export const SCENE_WIDTH = 640;
 export const SCENE_HEIGHT = 386;
 
-const INK = "#29213f";
+const INK = "#16213a";
 
 const shape = (
   id: string,
@@ -69,16 +69,16 @@ export const DEMO_ELEMENTS: BoardElement[] = [
   text("make-label", 253, 131, "Then, make", 29),
   text("ship-label", 452, 131, "Ready to ship?", 29),
   sticky("learn", 57, 183, "Talk to\n5 users", "#ffdf83", -0.075),
-  sticky("make", 256, 185, "Sketch the\nfirst flow", "#dcd0ff", 0.065),
+  sticky("make", 256, 185, "Sketch the\nfirst flow", "#cfe0ff", 0.065),
   sticky("ship", 455, 183, "Share a\nprototype", "#bce9d2", -0.045),
   shape("arrow-1", "arrow", 198, 238, 244, 236),
   shape("arrow-2", "arrow", 400, 238, 444, 236),
-  text("note", 75, 319, "What should we test first?", 27, { stroke: "#625373" }),
+  text("note", 75, 319, "What should we test first?", 27, { stroke: "#55627a" }),
   {
     id: "check",
     type: "pen",
     pressure: false,
-    stroke: "#5938d3",
+    stroke: "#2346c7",
     penSize: 4,
     points: [
       [373, 63, 0.5],
@@ -107,6 +107,6 @@ export type Collaborator = { name: string; color: string; rest?: { x: number; y:
 
 // Maya draws the loop, so she has no resting place; Sam only waits, so his is always there.
 export const COLLABORATORS: [Collaborator, Collaborator & Required<Pick<Collaborator, "rest">>] = [
-  { name: "Maya", color: "#5938d3" },
+  { name: "Maya", color: "#2346c7" },
   { name: "Sam", color: "#19735b", rest: { x: 170, y: 283 } },
 ];
