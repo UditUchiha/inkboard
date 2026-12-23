@@ -1,5 +1,5 @@
 import type { Element as BoardElement } from "@inkboard/shared/types";
-import type { Role } from "../../../lib/api";
+import type { BoardAccess } from "../lib/access";
 import type { Size, Viewport } from "../lib/elements/geometry";
 import { drawsOnBoard } from "../hooks/useBoardSync";
 import type { BoardSync } from "../hooks/useBoardSync";
@@ -16,11 +16,8 @@ export interface BoardOverlaysProps {
   elements: BoardElement[];
   viewport: Viewport;
   canvasSize: Size;
-  role: Role;
+  access: BoardAccess;
   selfId: string;
-  isMember: boolean;
-  commentsEnabled: boolean;
-  canComment: boolean;
   comments: CommentsUi;
   suggestions: SuggestionsUi;
   text: TextEditing;
@@ -33,23 +30,21 @@ export function BoardOverlays({
   elements,
   viewport,
   canvasSize,
-  role,
+  access,
   selfId,
-  isMember,
-  commentsEnabled,
-  canComment,
   comments,
   suggestions,
   text,
   getElement,
 }: BoardOverlaysProps) {
+  const { role, isMember, canComment } = access;
   const { review } = suggestions;
   const { editing, edited } = text;
 
   return (
     <>
       {sync.voting && <VotesLayer voting={sync.voting} elements={elements} viewport={viewport} />}
-      {commentsEnabled && comments.showComments && (
+      {canComment && comments.showComments && (
         <CommentsLayer
           threads={comments.threads}
           viewport={viewport}

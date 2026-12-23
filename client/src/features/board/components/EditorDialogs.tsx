@@ -2,9 +2,10 @@ import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { ConfirmDialog } from "../../../components/Dialog";
 import { api } from "../../../lib/api";
-import type { AccountUser, BoardMeta, Role } from "../../../lib/api";
+import type { AccountUser, BoardMeta } from "../../../lib/api";
 import { getGuest } from "../../../lib/guest";
 import type { DialogName } from "../constants/editor";
+import type { BoardAccess } from "../lib/access";
 import type { Rect } from "../lib/elements/geometry";
 import type { BoardStore } from "../lib/sync/store";
 import type { BoardSync } from "../hooks/useBoardSync";
@@ -23,12 +24,8 @@ export interface EditorDialogsProps {
   store: BoardStore;
   board: BoardMeta;
   setMeta: BoardSync["setMeta"];
-  role: Role;
   user: AccountUser | null;
-  local: boolean;
-  readOnly: boolean;
-  student: boolean;
-  canComment: boolean;
+  access: BoardAccess;
   linkedInvite: string | null;
   visibleArea: () => Rect;
   actions: EditorActions;
@@ -40,16 +37,13 @@ export function EditorDialogs({
   store,
   board,
   setMeta,
-  role,
   user,
-  local,
-  readOnly,
-  student,
-  canComment,
+  access,
   linkedInvite,
   visibleArea,
   actions,
 }: EditorDialogsProps) {
+  const { role, local, readOnly, student, canComment } = access;
   const { insertions, handwriting, classroomActions, commands } = actions;
   const navigate = useNavigate();
 

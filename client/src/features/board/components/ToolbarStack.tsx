@@ -1,72 +1,75 @@
 import type { Element as BoardElement } from "@inkboard/shared/types";
-import type { ReactNode } from "react";
+import type { Dispatch, RefObject, SetStateAction } from "react";
 import { useLocation } from "react-router";
 import { api } from "../../../lib/api";
-import type { AccountUser, Role } from "../../../lib/api";
+import type { AccountUser } from "../../../lib/api";
 import type { ToolId } from "../constants/board";
+import type { DialogName } from "../constants/editor";
+import type { BoardAccess } from "../lib/access";
 import { isFrame } from "../lib/elements/elements";
-import type { BoardSync } from "../hooks/useBoardSync";
+import type { BoardStore } from "../lib/sync/store";
+import type { BoardSync, Peer } from "../hooks/useBoardSync";
 import { drawsOnBoard } from "../hooks/useBoardSync";
+import type { ClassroomZone } from "../hooks/useClassroomZone";
+import type { EditorActions } from "../hooks/useEditorActions";
+import type { EditorViewport } from "../hooks/useEditorViewport";
+import type { StyleInspectorState } from "../hooks/useStyleInspector";
+import { BoardCornerTools } from "./BoardCornerTools";
 import { BoardTimer } from "./BoardTimer";
 import { ClassroomNotice } from "./ClassroomPanels";
+import { FollowingBanner } from "./FollowingBanner";
 import { PrivateModeNotice, SuggestingNotice, ViewOnlyNotice } from "./StatusPanels";
 import { Toolbar } from "./Toolbar";
+import { ViewControls } from "./ViewControls";
 import { VotingBar } from "./Voting";
 
 export interface ToolbarStackProps {
-  sync: BoardSync;
+  store: BoardStore;
+  sync: BoardSync & { unsaved?: boolean };
   boardId: string;
   user: AccountUser | null;
-  role: Role;
-  local: boolean;
+  access: BoardAccess;
+  classroomZone: ClassroomZone;
   tool: ToolId;
   onToolChange: (tool: ToolId) => void;
-  readOnly: boolean;
-  suggesting: boolean;
-  student: boolean;
-  isMember: boolean;
-  canComment: boolean;
-  onAddImage?: (() => void) | undefined;
-  onAddEquation: () => void;
-  onAiDraw?: (() => void) | undefined;
-  onShortcuts: () => void;
   elements: BoardElement[];
   elementById: ReadonlyMap<string, BoardElement>;
-  classroom: BoardSync["classroom"];
-  classroomOn: boolean;
-  myFrameName: string | null;
-  onGoToMyFrame: () => void;
-  controls: ReactNode;
-  children?: ReactNode;
+  others: Peer[];
+  vp: EditorViewport;
+  inspector: StyleInspectorState;
+  outlineOpen: boolean;
+  onToggleOutline: () => void;
+  actions: EditorActions;
+  imageInput: RefObject<HTMLInputElement | null>;
+  setDialog: Dispatch<SetStateAction<DialogName | null>>;
 }
 
 // Tools: top centre on wide screens, bottom on phones.
 export function ToolbarStack({
+  store,
   sync,
   boardId,
   user,
-  role,
-  local,
+  access,
+  classroomZone,
   tool,
   onToolChange,
-  readOnly,
-  suggesting,
-  student,
-  isMember,
-  canComment,
-  onAddImage,
-  onAddEquation,
-  onAiDraw,
-  onShortcuts,
   elements,
   elementById,
-  classroom,
-  classroomOn,
-  myFrameName,
-  onGoToMyFrame,
-  controls,
-  children,
+  others,
+  vp,
+  inspector,
+  outlineOpen,
+  onToggleOutline,
+  actions,
+  imageInput,
+  setDialog,
 }: ToolbarStackProps) {
+  const { role, local, readOnly, suggesting, student, isMember, canComment } = access;
+  const { classroom, classroomOn, myFrame } = classroomZone;
+  const { insertions, classroomActions } = actions;
+  const followed = others.find((person) => person.socketId === vp.followingId);
+  const showShortcuts = () => setDialog("shortcuts");
   const location = useLocation();
 
   return (
@@ -84,15 +87,22 @@ export function ToolbarStack({
           <Toolbar
             tool={tool}
             onToolChange={onToolChange}
-            onAddImage={onAddImage}
-            onAddEquation={onAddEquation}
-            onAiDraw={onAiDraw}
-            onShortcuts={onShortcuts}
+            onAddImage={access.canAddImages ? () => imageInput.current?.click() : undefined}
+            onAddEquation={insertions.addEquation}
+            onAiDraw={student ? undefined : () => setDialog("ai")}
+            onShortcuts={showShortcuts}
             withComments={canComment}
             withoutFrames={student}
           />
         )}
-        {controls}
+        <ViewControls
+          store={store}
+          readOnly={readOnly}
+          vp={vp}
+          inspector={inspector}
+          outlineOpen={outlineOpen}
+          onToggleOutline={onToggleOutline}
+        />
       </div>
       {classroomOn && isMember && (
         <ClassroomNotice
@@ -102,7 +112,13 @@ export function ToolbarStack({
           onEnd={() => void sync.changeClassroom({ action: "stop" })}
         />
       )}
-      {student && <ClassroomNotice teacher={false} frameName={myFrameName} onGoTo={onGoToMyFrame} />}
+      {student && (
+        <ClassroomNotice
+          teacher={false}
+          frameName={myFrame ? myFrame.name || "Untitled frame" : null}
+          onGoTo={classroomActions.goToMyFrame}
+        />
+      )}
       {sync.privateMode ? (
         <PrivateModeNotice
           by={sync.privateMode.by}
@@ -123,7 +139,14 @@ export function ToolbarStack({
           onClear={() => sync.vote({ action: "clear" })}
         />
       )}
-      {children}
+      {followed && <FollowingBanner name={followed.name} onStop={vp.stopFollowing} />}
+      <BoardCornerTools
+        sync={sync}
+        access={access}
+        classroomOn={classroomOn}
+        onStartClassroom={() => void classroomActions.startClassroom()}
+        onShortcuts={showShortcuts}
+      />
     </div>
   );
 }
