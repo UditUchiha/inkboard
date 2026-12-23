@@ -16,7 +16,7 @@ import { SYNC_FORMAT } from "./operations.ts";
 import { votingFor } from "./voting.ts";
 import { acquireSession, getSession, holdSession, removedStamps } from "./sessions.ts";
 import { suggestionList } from "./suggestions.ts";
-import type { Untrusted, RealtimeSocket } from "./types.ts";
+import type { Untrusted, RealtimeSocket, SocketLimits } from "./types.ts";
 import { personOf, handleDeparture, broadcastPresence } from "./hub.ts";
 import { holdGroup } from "./held-groups.ts";
 import { openOwner } from "./owner-room.ts";
@@ -34,7 +34,7 @@ const turns = keyedQueue();
 
 async function joinBoard(socket: RealtimeSocket, payload: Untrusted<JoinPayload>, ack?: (reply: JoinReply) => void) {
   const reply = typeof ack === "function" ? ack : () => {};
-  const requestedId = String(payload?.boardId ?? "");
+  const requestedId = typeof payload?.boardId === "string" ? payload.boardId : "";
   try {
     const userId = socket.data.user?.id ?? null;
     const pass = typeof payload?.pass === "string" ? payload.pass.slice(0, 200) : undefined;
@@ -119,10 +119,15 @@ async function leaveBoard(socket: RealtimeSocket) {
   await handleDeparture(boardId);
 }
 
-export function registerJoinLeave(socket: RealtimeSocket) {
+const JOINING_TOO_FAST = "You're opening boards too quickly. Wait a few seconds and try again.";
+
+export function registerJoinLeave(socket: RealtimeSocket, limits: SocketLimits) {
   const inTurn = (task: () => Promise<void>) => turns(socket.id, task).catch((error: unknown) => console.error(error));
 
-  socket.on("board:join", (payload, ack) => inTurn(() => joinBoard(socket, payload, ack)));
+  socket.on("board:join", (payload, ack) => {
+    if (limits.join()) return inTurn(() => joinBoard(socket, payload, ack));
+    if (typeof ack === "function") ack({ ok: false, status: 429, error: JOINING_TOO_FAST });
+  });
   socket.on("board:leave", () => inTurn(() => leaveBoard(socket)));
 
   // in turn too: a join still under way may put the socket in a room after it went

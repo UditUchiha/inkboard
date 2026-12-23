@@ -2,6 +2,7 @@ import type { Server as HttpServer } from "node:http";
 import { createLimiter, LIMITS } from "./rate-limit.ts";
 import { flushAllSessions, setSaveNotifier } from "./sessions.ts";
 import type { RealtimeSocket, SocketLimits } from "./types.ts";
+import { guardHandlers } from "./guard.ts";
 import { createHub, io } from "./hub.ts";
 import { addressOf, authenticate } from "./identity.ts";
 import { registerModes } from "./modes.ts";
@@ -52,7 +53,8 @@ function handleConnection(socket: RealtimeSocket) {
   // a private room per account, for notifications and profile changes
   if (socket.data.user) socket.join(`user:${socket.data.user.id}`);
 
-  registerJoinLeave(socket);
+  guardHandlers(socket);
+  registerJoinLeave(socket, limits);
   registerOperations(socket, limits);
   registerRequests(socket, limits);
   registerPresence(socket, limits);
