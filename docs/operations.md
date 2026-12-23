@@ -30,8 +30,9 @@ MongoDB Atlas.
       inbox, not spam, with Brevo's checks green.
 - [ ] **Measure headroom before increasing capacity.** Compare the 95th percentile of edit acknowledgement, save
       confirmation, and cold dashboard response times while several users draw on small and large boards. Record
-      event-loop delay and heap usage alongside those timings. Use the measurements to prioritize reducing snapshot
-      writes or paginating dashboard metadata.
+      event-loop delay and heap usage alongside those timings. Saves already write only what changed (see
+      [realtime-sync.md](realtime-sync.md)); opening a board near the size limit still holds the server up for about
+      half a second. Use the measurements to choose between that and paginating dashboard metadata.
 - [ ] **More than one server.** Each open board lives in one process's memory, including its merge state, timers,
       voting, and classroom mode. _When:_ one instance can't keep up after measuring and reducing the bottleneck.
       _Do (code first):_ give each board a single authoritative writer and route its socket and HTTP writes through
