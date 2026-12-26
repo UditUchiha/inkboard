@@ -89,6 +89,13 @@ function EmbeddedBoard({ boardId }: { boardId: string }) {
     store.commit({ undo: { remove: parts.map(({ id }) => id) }, redo: { upsert: parts } });
   }
 
+  // Tells the page around the frame that there's something to see, the board or why it can't be shown, so that page can
+  // keep a placeholder up until then. Nothing private in it, so any page may hear it.
+  const settled = ready || sync.phase.name === "error";
+  useEffect(() => {
+    if (settled) window.parent.postMessage("inkboard:ready", "*");
+  }, [settled]);
+
   useEffect(() => {
     document.title = sync.meta ? `${sync.meta.title} · ${APP_NAME}` : APP_NAME;
   }, [sync.meta]);

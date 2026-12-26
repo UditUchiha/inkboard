@@ -75,10 +75,13 @@ describe("a board visitors draw on, inside another page", { timeout: 120_000 }, 
     page.setDefaultTimeout(10_000);
     page.on("pageerror", (error) => pageErrors.push(error.message));
     const iframe = `<iframe src="${app.url}/embed/${boardId}${query}" title="Board" width="${width}" height="${height}" style="border:0;display:block"></iframe>`;
-    siteHtml = `<body style="margin:20px">${iframe}<div style="height:3000px"></div>`;
+    const listener = `<script>addEventListener("message", (event) => (window.heard = event.data))</script>`;
+    siteHtml = `<body style="margin:20px">${listener}${iframe}<div style="height:3000px"></div>`;
     await page.goto(`http://127.0.0.1:${(site.address() as AddressInfo).port}/`);
     const board = page.frameLocator("iframe");
     await board.getByRole("toolbar", { name: "Drawing tools" }).waitFor();
+    // what the site waits for before it takes its placeholder away
+    await page.waitForFunction(() => (window as { heard?: unknown }).heard === "inkboard:ready");
     return { page, board };
   }
 
