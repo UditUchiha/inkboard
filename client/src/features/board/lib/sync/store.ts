@@ -39,7 +39,10 @@ import type { ConnectorChange } from "../elements/connectors";
 
 export { applyOperation };
 
-export type PendingChange = (BoardElement & { removal?: undefined }) | { removal: Effect["remove"][number] };
+// `before`: the element's last change, not sent yet when it was removed. This screen remembers it under the removal, so
+// it has to reach the others too, or whoever brings the element back would bring back something else.
+export type PendingChange =
+  (BoardElement & { removal?: undefined }) | { removal: Effect["remove"][number]; before?: BoardElement };
 
 export type HistoryEntry = {
   undo?: Operation;
@@ -62,7 +65,6 @@ export type Reconciliation = {
   dropped?: readonly string[];
   restored?: readonly BoardElement[];
   sent?: ReadonlyMap<string, Stamp>;
-  typed?: Typing;
   typing?: Typing;
 };
 
@@ -107,27 +109,26 @@ const removalOf = (entry: Removal | string): Removal => (typeof entry === "strin
 const differs = (a: Fields, b: Fields, group: FieldGroup): boolean =>
   FIELD_GROUPS[group].some((field) => field in a !== field in b || a[field] !== b[field]);
 
-// Takes the server's copy group by group, only where ours still carries the stamp that was sent (or the same
-// change, cleaned). Text the change typed always takes the server's merged copy; text typed since stays.
+// Takes the server's copy group by group, where it's newer (as text merged with others' typing is), is the same change
+// cleaned, or stands for the one that was sent and refused. Text typed since stays.
 function mergeServerCopy(
   element: BoardElement,
   theirs: BoardElement,
   sent: Stamp | undefined,
-  typed: ReadonlySet<FieldGroup> | undefined,
   typing: ReadonlySet<FieldGroup> | undefined,
 ): BoardElement {
   const mine = groupStamps(element);
   const server = groupStamps(theirs);
-  const same = (a: Stamp | undefined, b: Stamp | undefined) => Boolean(a && b) && compareStamps(a!, b!) === 0;
   const fields: Fields = { id: element.id };
   const stamps: GroupStamps = {};
   let taken = 0;
   let kept = 0;
   for (const group of new Set([...Object.keys(mine), ...Object.keys(server)] as FieldGroup[])) {
+    const [ours, newest] = [mine[group], server[group]];
     const take =
-      server[group] &&
+      newest &&
       !typing?.has(group) &&
-      (!mine[group] || typed?.has(group) || same(mine[group], server[group]) || same(mine[group], sent));
+      (!ours || compareStamps(newest, ours) >= 0 || (sent && compareStamps(ours, sent) === 0));
     copyGroup(fields, take ? theirs : element, group);
     stamps[group] = take ? server[group] : mine[group];
     if (take) taken += 1;
@@ -183,11 +184,16 @@ function asItIs(op: Operation): Operation {
 
 export function toOperation(pending: ReadonlyMap<string, PendingChange>): Effect {
   const op: Effect = { upsert: [], remove: [] };
-  for (const [, value] of pending) {
-    if (value.removal) op.remove.push(value.removal);
-    else op.upsert.push(value);
-  }
+  for (const [, value] of pending) addTo(op, value);
   return op;
+}
+
+function addTo(op: Effect, change: PendingChange) {
+  if (!change.removal) op.upsert.push(change);
+  else {
+    op.remove.push(change.removal);
+    if (change.before) op.upsert.push(change.before);
+  }
 }
 
 const MAX_HISTORY = 200;
@@ -343,10 +349,14 @@ export function createBoardStore({
     }
     for (const id of tombstones.keys()) {
       if (tombstones.size <= MAX_TOMBSTONES) break;
-      tombstones.delete(id);
-      buriedChars -= buried.get(id) ?? 0;
-      buried.delete(id);
+      forget(id);
     }
+  }
+
+  function forget(id: string) {
+    tombstones.delete(id);
+    buriedChars -= buried.get(id) ?? 0;
+    buried.delete(id);
   }
 
   function startRemoved(removed: unknown) {
@@ -480,25 +490,27 @@ export function createBoardStore({
       redoStack = [];
       publish();
     },
-    reconcile({ cleaned = [], dropped = [], restored = [], sent = new Map(), typed = new Map(), typing = new Map() }) {
+    reconcile({ cleaned = [], dropped = [], restored = [], sent = new Map(), typing = new Map() }) {
       const refused = new Set(dropped);
       const stored = new Map(cleaned.map((element) => [element.id, element]));
       const back = restored.filter((element) => !byId().has(element.id));
       for (const element of back) {
-        tombstones.delete(element.id);
+        forget(element.id);
         removedHere.delete(element.id);
       }
+      // removed here meanwhile: the server's merged copy may still outrank that removal, as it does for everyone else
+      const outranking = cleaned.filter((element) => !byId().has(element.id) && !refused.has(element.id));
+      take({ upsert: [...back.map(withDefaults), ...outranking] });
       setElements(
-        inStackOrder([
-          ...elements.flatMap((element) => {
+        inStackOrder(
+          elements.flatMap((element) => {
             if (refused.has(element.id)) return [];
             const theirs = stored.get(element.id);
             if (!theirs) return [element];
             const { id } = element;
-            return [mergeServerCopy(element, theirs, sent.get(id), typed.get(id), typing.get(id))];
+            return [mergeServerCopy(element, theirs, sent.get(id), typing.get(id))];
           }),
-          ...back.map(withDefaults),
-        ]),
+        ),
       );
       publish();
     },
@@ -553,21 +565,20 @@ const roughSize = (value: {
 export function toOperations(pending: ReadonlyMap<string, PendingChange>, maxBytes = MAX_OPERATION_BYTES): Effect[] {
   // Measuring every change (every 40 ms while drawing) is only needed once the rough estimate nears the limit.
   let estimate = 0;
-  for (const [, value] of pending) estimate += roughSize(value);
+  for (const [, value] of pending) estimate += roughSize(value.removal ? (value.before ?? value) : value);
   const measure = estimate > maxBytes / 2;
 
   const operations: Effect[] = [];
   let op: Effect = { upsert: [], remove: [] };
   let bytes = 0;
   for (const [, value] of pending) {
-    const size = measure ? JSON.stringify(value).length : roughSize(value);
+    const size = measure ? JSON.stringify(value).length : roughSize(value.removal ? (value.before ?? value) : value);
     if (bytes > 0 && bytes + size > maxBytes) {
       operations.push(op);
       op = { upsert: [], remove: [] };
       bytes = 0;
     }
-    if (value.removal) op.remove.push(value.removal);
-    else op.upsert.push(value);
+    addTo(op, value);
     bytes += size;
   }
   if (bytes > 0) operations.push(op);

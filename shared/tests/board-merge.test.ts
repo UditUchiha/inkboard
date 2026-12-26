@@ -200,6 +200,29 @@ describe("removals of elements nobody has seen", () => {
   });
 });
 
+describe("a removal newer than typing still on its way", () => {
+  it("stays, though the merged text is stamped past both people's", () => {
+    const note = (text: string, stamp: Stamp) =>
+      everyGroup(
+        { id: "n", type: "sticky", x1: 0, y1: 0, x2: 9, y2: 9, text, fill: "#ffec99", font: "hand" } as Element,
+        stamp,
+      );
+    const tombstones = new Map<string, Tombstone>([["n", { ...at(3, 9), element: note("theirs", at(2, 5)) }]]);
+    const typed = { ...note("ours", at(2, 1)), base: { text: spliceOf("", "ours") } };
+    assert.deepEqual(applyOperation([], { upsert: [typed] }, tombstones), []);
+    assert.equal(tombstones.has("n"), true);
+  });
+});
+
+describe("a removal that comes with the element as it was", () => {
+  it("is kept even for an element the board never had, and passed on with it", () => {
+    const op = { upsert: [everyGroup(rect("a"), at(1))], remove: [{ id: "a", ...at(2) }] };
+    const plan = planOperation([], op, new Map(), { remember: false });
+    assert.deepEqual([...plan.shown.keys()], []);
+    assert.deepEqual(effectOf(plan), op);
+  });
+});
+
 describe("keeping an index of the elements by id", () => {
   it("is brought up to date by commitPlan, and gives the same board", () => {
     const board = [everyGroup(rect("a", { index: "a0" }), at(1)), everyGroup(rect("b", { index: "a1" }), at(1))];

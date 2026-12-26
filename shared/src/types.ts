@@ -161,6 +161,8 @@ export type LiveElements = {
 
 export type Plan = {
   elements: Element[];
+  // the elements of the board that change or go, as they were
+  was: Map<string, Element>;
   live: LiveElements;
   shown: Map<string, Element>;
   buried: Map<string, Element>;

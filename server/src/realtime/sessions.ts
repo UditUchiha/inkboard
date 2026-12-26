@@ -405,10 +405,7 @@ export function resetSession(session: Session, snapshot: Element[]): Element[] {
   dateRestored(session.removedAt, before, tombstones, now);
   session.buried = new Map();
   session.buriedBytes = 0;
-  bury(
-    session,
-    [...tombstones].filter(([id]) => !before.has(id)),
-  );
+  bury(session, tombstones);
   measure(session);
   session.lastVersionAt = now;
   markDirty(session);

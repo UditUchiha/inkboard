@@ -280,8 +280,7 @@ export function useBoardSync(
       setPeers(list);
       cursors.keepOnly(list.map((peer) => peer.socketId));
     };
-    const onCursor = ({ socketId, x, y, laser }: CursorMessage) =>
-      cursors.move(socketId, x === undefined ? null : { x, y, ...(laser && { laser }) });
+    const onCursors = (moved: CursorMessage[]) => cursors.move(moved.filter(({ socketId }) => socketId !== socket.id));
     const onMeta = (next: BoardMeta) => {
       if (!next?.id || String(next.id).toLowerCase() === eventId) setMeta((current) => ({ ...current, ...next }));
     };
@@ -300,7 +299,7 @@ export function useBoardSync(
     const onReset = (payload: ResetMessage) => {
       if (forOther(payload)) return;
       const { elements, removed, by } = payload;
-      outbox.reset();
+      outbox.restored();
       store.load(elements, removed);
       if (roleRef.current === "suggester") suggester.reset(elements, removed);
       // Same id as the restorer's own toast in VersionHistory, so they see one message, not two.
@@ -370,7 +369,7 @@ export function useBoardSync(
     socket.on("board:op", onOp);
     socket.on("board:saved", onSaved);
     socket.on("presence", onPresence);
-    socket.on("cursor", onCursor);
+    socket.on("cursors", onCursors);
     socket.on("board:meta", onMeta);
     socket.on("board:deleted", onDeleted);
     socket.on("board:revoked", onRevoked);
@@ -403,7 +402,7 @@ export function useBoardSync(
       socket.off("board:op", onOp);
       socket.off("board:saved", onSaved);
       socket.off("presence", onPresence);
-      socket.off("cursor", onCursor);
+      socket.off("cursors", onCursors);
       socket.off("board:meta", onMeta);
       socket.off("board:deleted", onDeleted);
       socket.off("board:revoked", onRevoked);

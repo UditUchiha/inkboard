@@ -1,16 +1,18 @@
-import type { OpMessage, OpRefusal, OpReply, PieceGroup } from "@inkboard/shared/socket";
+import type { OpPayload, OpRefusal, OpReply, PieceGroup } from "@inkboard/shared/socket";
 import type { Element, FrameElement, Plan } from "@inkboard/shared/types";
 import { effectOf, planOperation } from "@inkboard/shared/board-merge";
+import { keyedQueue } from "../lib/keyed-queue.ts";
 import { canEdit } from "../services/boards.ts";
 import type { Role } from "../services/boards.ts";
 import { outsideZone } from "./classroom.ts";
-import { holdPiece, isOversized, mergedTyping, prepareOperation, sanitizeOperation } from "./operations.ts";
+import { holdPiece, isOversized, mergedForSender, prepareOperation, sanitizeOperation } from "./operations.ts";
 import type { GroupError, RawOperation } from "./operations.ts";
 import { acquireSession, admit, closeSession, getSession, holdSession, updateSession } from "./sessions.ts";
 import type { Session } from "./sessions.ts";
 import { settleSuggestions } from "./suggestions.ts";
-import type { RealtimeSocket, SocketLimits } from "./types.ts";
+import type { RealtimeSocket, SocketLimits, Untrusted } from "./types.ts";
 import { io, personOf, isOnBoard } from "./hub.ts";
+import { sendChange } from "./outgoing.ts";
 import { holdGroup } from "./held-groups.ts";
 import { ROOM_REFRESH_MS, ownerEntry, lookUpRoom, ownerRoom } from "./owner-room.ts";
 import { watchRemovals } from "./link-alerts.ts";
@@ -41,7 +43,8 @@ interface Sender {
   // here by an edit link: what the owner locked isn't theirs to change
   byLink?: boolean;
   whole?: boolean;
-  broadcast: (message: OpMessage) => void;
+  // the browser's connection, which has the change already; null for the public API
+  socketId: string | null;
   present: () => boolean;
   confirmSaved?: boolean;
   // told how many elements were removed, and the board before, for senders who came through the link
@@ -53,7 +56,7 @@ function socketSender(socket: RealtimeSocket, confirmSaved: boolean): Sender {
   return {
     boardId,
     legacy: socket.data.legacy,
-    broadcast: (message) => socket.to(boardId).emit("board:op", message),
+    socketId: socket.id,
     present: () => socket.data.boardId === boardId,
     confirmSaved,
     zone: (() => {
@@ -83,7 +86,7 @@ function takeOperation(
   operation: RawOperation | null | undefined,
   reply: (reply: OpReply) => void,
   refresh: boolean,
-) {
+): void | Promise<void> {
   const { boardId } = sender;
   if (isOversized(operation)) return reply(TOO_LARGE);
   const sanitized = sanitizeOperation(operation);
@@ -128,33 +131,35 @@ function takeOperation(
   );
   // refused for the owner's room only when it's a figure, which a board without an owner never has
   if (refused === "owner" && refresh && Date.now() - ownerEntry(session.owner!).at > ROOM_REFRESH_MS) {
-    lookUpRoom(session.owner!).then(() => {
+    return lookUpRoom(session.owner!).then(() => {
       // nothing is taken for a socket that left, or a board that closed, meanwhile
       if (sender.present() && getSession(boardId) === session) {
-        takeOperation(sender, session, operation, reply, false);
-      } else reply({ ok: false, reason: "noSession" });
+        return takeOperation(sender, session, operation, reply, false);
+      }
+      reply({ ok: false, reason: "noSession" });
     });
-    return;
   }
   if (refused) return reply(refused === "owner" ? OWNER_FULL : TOO_LARGE);
   // a finite room is the figure ownerRoom read from the owner's entry
   if (Number.isFinite(room)) ownerEntry(session.owner!).room! -= Math.max(0, session.bytes - before);
 
   const board = session.elements; // as it was before this change
+  const back = new Set([...plan.added].filter((id) => session.tombstones.has(id)));
   const dropped = new Set(updateSession(session, plan));
   if (effect.remove.length > 0) sender.removed?.(effect.remove.length, board);
   if (dropped.size > 0) effect.upsert = effect.upsert.filter((element) => !dropped.has(element.id));
   if (effect.upsert.length > 0 || effect.remove.length > 0) {
-    sender.broadcast({ boardId, op: effect });
+    sendChange(boardId, effect, sender.socketId);
     // a suggested element now on the board was accepted; suggestions about removed elements go too
     const touched = [...effect.upsert.map((element) => element.id), ...effect.remove.map((removal) => removal.id)];
     announceSettled(session, settleSuggestions(session.suggestions, session, touched));
   }
 
-  // the sender drew these on its own screen, so it's told where the board differs, its typing merged with others'
-  const typed = mergedTyping(op.upsert, (id) => session.index.get(id));
-  const merged = new Set(typed.map((element) => element.id));
-  const cleaned = [...sanitized.changed.filter((element) => !merged.has(element.id)), ...typed];
+  // the sender drew these on its own screen, so it's told where the board differs
+  const mergedCopies = mergedForSender(op.upsert, (id) => session.index.get(id), back);
+  const merged = new Set(mergedCopies.map((element) => element.id));
+  const changed = sanitized.changed.filter((element) => !merged.has(element.id));
+  const cleaned = [...changed.map((element) => session.index.get(element.id) ?? element), ...mergedCopies];
   for (const id of [...sanitized.refused, ...barred.upsert]) {
     const stored = session.index.get(id);
     if (stored) cleaned.push(stored);
@@ -185,39 +190,56 @@ export async function applyOperation(
   while (!holdSession(session)); // closed, and saved, since: open it again
   const sender: Sender = {
     boardId,
-    broadcast: (message) => io.to(boardId).emit("board:op", message),
+    socketId: null,
     present: () => true,
     // classroom mode: a student's change is taken whole, inside their frame, or not at all
     zone: zoneIn(session, writer.userId, writer.role),
     byLink: writer.role === "contributor",
     whole: true,
   };
-  const reply = await new Promise<OpReply>((resolve) => takeOperation(sender, session, operation, resolve, true));
+  const reply = await new Promise<OpReply>((resolve, reject) => {
+    takeOperation(sender, session, operation, resolve, true)?.catch(reject);
+  });
   if (!io.sockets.adapter.rooms.get(boardId)?.size) await closeSession(boardId);
   return { reply, session };
 }
+
+// One at a time per connection: a change can wait for the owner's room, and a removal overtaking the change that added
+// what it removes would find nothing to remove.
+const turns = keyedQueue();
+
+// Resolves once every change this connection sent so far is taken in, or refused.
+export const changesTaken = (socket: RealtimeSocket) => turns(socket.id, () => {});
 
 export function registerOperations(socket: RealtimeSocket, limits: SocketLimits) {
   socket.on("board:op", (payload, ack) => {
     const reply = typeof ack === "function" ? ack : () => {};
     if (!limits.op()) return reply({ ok: false, reason: "rate" });
-    const session = isOnBoard(socket, payload?.boardId) ? getSession(socket.data.boardId!) : null;
-    if (!session) return reply({ ok: false, reason: "noSession" });
-    if (!canEdit(socket.data.role)) return reply(FORBIDDEN);
-    // the op is unchecked: takeOperation sanitizes it
-    let operation = payload!.op as RawOperation | null | undefined;
-    if (payload!.group !== undefined) {
-      // one piece of a change sent in several: nothing is taken in until the last arrives (holdPiece checks the label)
-      const piece = holdPiece(
-        socket.data.heldGroup,
-        payload!.group as PieceGroup | null | undefined,
-        payload!.op as RawOperation | null | undefined,
-      );
-      if (!holdGroup(socket, piece.held)) return reply({ ok: false, reason: "rate" });
-      if (piece.error) return reply(GROUP_REFUSED[piece.error] ?? GROUP_REFUSED.invalid);
-      if (!piece.op) return reply({ ok: true });
-      operation = piece.op;
-    }
-    takeOperation(socketSender(socket, payload!.confirmSaved === true), session, operation, reply, true);
+    return turns(socket.id, () => takeSent(socket, payload, reply));
   });
+}
+
+function takeSent(
+  socket: RealtimeSocket,
+  payload: Untrusted<OpPayload>,
+  reply: (reply: OpReply) => void,
+): void | Promise<void> {
+  const session = isOnBoard(socket, payload?.boardId) ? getSession(socket.data.boardId!) : null;
+  if (!session) return reply({ ok: false, reason: "noSession" });
+  if (!canEdit(socket.data.role)) return reply(FORBIDDEN);
+  // the op is unchecked: takeOperation sanitizes it
+  let operation = payload!.op as RawOperation | null | undefined;
+  if (payload!.group !== undefined) {
+    // one piece of a change sent in several: nothing is taken in until the last arrives (holdPiece checks the label)
+    const piece = holdPiece(
+      socket.data.heldGroup,
+      payload!.group as PieceGroup | null | undefined,
+      payload!.op as RawOperation | null | undefined,
+    );
+    if (!holdGroup(socket, piece.held)) return reply({ ok: false, reason: "rate" });
+    if (piece.error) return reply(GROUP_REFUSED[piece.error] ?? GROUP_REFUSED.invalid);
+    if (!piece.op) return reply({ ok: true });
+    operation = piece.op;
+  }
+  return takeOperation(socketSender(socket, payload!.confirmSaved === true), session, operation, reply, true);
 }

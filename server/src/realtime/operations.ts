@@ -135,16 +135,23 @@ export function holdPiece(
 // sanitizeOperation)
 export const MAX_TYPED_PER_CHANGE = 20;
 
-// The sender has only its own text, so it's sent the stored elements whose text merged with someone else's typing.
-export function mergedTyping(sent: readonly Element[], stored: (id: string) => Element | undefined): Element[] {
+// What the sender can't know from what it sent and heard: text merged with someone else's typing, and an element its
+// change brought back (`back`), as a browser that joined since the removal has only its stamp, not the element's data.
+export function mergedForSender(
+  sent: readonly Element[],
+  stored: (id: string) => Element | undefined,
+  back: ReadonlySet<string>,
+): Element[] {
   const merged: Element[] = [];
   for (const element of sent) {
-    const now = element.base && stored(element.id);
+    const now = element.base || back.has(element.id) ? stored(element.id) : undefined;
     if (!now) continue;
     const ours = groupStamps(element);
     const board = groupStamps(now);
     // Object.keys says only "strings"; these are the keys of a change's bases, so they are text fields
-    const groups = (Object.keys(element.base!) as TextField[]).map((field) => TEXT_FIELDS[field].group);
+    const groups = back.has(element.id)
+      ? groupsOf(now)
+      : (Object.keys(element.base!) as TextField[]).map((field) => TEXT_FIELDS[field].group);
     if (groups.some((group) => !board[group] || !ours[group] || compareStamps(board[group], ours[group]) !== 0))
       merged.push(now);
   }

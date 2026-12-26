@@ -54,7 +54,16 @@ const text: TextElement = {
   fontSize: 20,
   font: "sans",
 };
-const picture: ImageElement = { id: "i", type: "image", imageId: "a".repeat(32), x1: 200, y1: 0, x2: 300, y2: 80 };
+const picture: ImageElement = {
+  id: "i",
+  type: "image",
+  imageId: "a".repeat(32),
+  x1: 200,
+  y1: 0,
+  x2: 300,
+  y2: 80,
+  alt: "",
+};
 
 describe("SVG export", () => {
   it("draws nothing for an empty board", () => {

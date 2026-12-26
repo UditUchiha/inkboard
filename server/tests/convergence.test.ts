@@ -8,7 +8,7 @@ import type { Effect, Element, FrameElement, ShapeElement, StickyElement, Tombst
 import type { AckReply, Outbox, Piece } from "../../client/src/features/board/lib/sync/outbox.ts";
 import { createBoardStore } from "../../client/src/features/board/lib/sync/store.ts";
 import type { BoardStore } from "../../client/src/features/board/lib/sync/store.ts";
-import { mergedTyping, prepareOperation, sanitizeOperation } from "../src/realtime/operations.ts";
+import { mergedForSender, prepareOperation, sanitizeOperation } from "../src/realtime/operations.ts";
 import type { FullOperation } from "../src/realtime/operations.ts";
 import { rect } from "./helpers.ts";
 
@@ -221,7 +221,7 @@ function playTyping(seed: number, { merge = true, deletes = true } = {}) {
     const effect = effectOf(plan);
     server.elements = commitPlan(plan, server.tombstones).elements;
     const stored = (id: string) => server.elements.find((element) => element.id === id);
-    const cleaned = mergedTyping(op.upsert, stored);
+    const cleaned = mergedForSender(op.upsert, stored, new Set());
     from.inbox.push({ seq, reply: { ok: true, ...(cleaned.length > 0 && { cleaned }) } });
     if (effect.upsert.length === 0 && effect.remove.length === 0) return;
     for (const person of people) if (person !== from) person.inbox.push(effect);

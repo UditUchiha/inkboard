@@ -1,4 +1,4 @@
-import { eventually, rect, remove, roundTrip, startServer, upsert } from "./helpers.ts"; // first: it sets up the environment
+import { eventually, notes, rect, remove, roundTrip, startServer, upsert } from "./helpers.ts"; // first: it sets up the environment
 import type { ServerInstance, TestClient, TestOpReply, TestUser } from "./helpers.ts";
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -13,10 +13,14 @@ import {
   isOversized,
   MAX_ELEMENTS_PER_BOARD,
   restoreOver,
+  elementBytes,
   SYNC_FORMAT,
 } from "../src/realtime/operations.ts";
 import { flushAllSessions } from "../src/realtime/index.ts";
 import { BOARD_LIMITS } from "../src/services/boards.ts";
+import { ownerEntry } from "../src/realtime/owner-room.ts";
+import { getSession } from "../src/realtime/sessions.ts";
+import { replaceElements } from "../src/realtime/hooks.ts";
 
 let app: ServerInstance;
 before(async () => {
@@ -32,6 +36,79 @@ const stamped = (element: Element, version = 1) => ({ ...element, index: "a0", v
 
 // An arrow as boards saved it before every line and arrow had a label, a route and arrowheads.
 const oldArrow = (version = 3) => ({ ...rect("arrow"), type: "arrow", index: "a0", version, versionNonce: 7 });
+
+// Two of an owner's browsers on a new board.
+async function twoScreens() {
+  const owner = await app.signUp("Owner");
+  const id = await app.createBoard(owner);
+  const [a, b] = [await app.connect(owner), await app.connect(owner)];
+  for (const client of [a, b]) await client.join(id, { sync: SYNC_FORMAT });
+  return { owner, id, a, b };
+}
+const heard = (client: TestClient) => client.of("board:op").map(({ op }) => op);
+
+describe("changes from one browser", () => {
+  it("are taken in order while the owner's space is looked up, so what was undone stays undone", async () => {
+    const { owner, id, a, b } = await twoScreens();
+    Object.assign(ownerEntry(owner.id), { room: 0, at: Date.now() - 5000 }); // a figure that has to be looked up again
+    const added = a.op(id, upsert(stamped(rect("x"))));
+    const removed = a.op(id, { upsert: [], remove: [{ id: "x", version: 2, versionNonce: 0 }] });
+    assert.deepEqual(
+      (await Promise.all([added, removed])).map(({ ok }) => ok),
+      [true, true],
+    );
+    assert.deepEqual(getSession(id)!.elements, []);
+    await eventually(() => heard(b).some((op) => op.remove.some((removal) => removal.id === "x")), {
+      message: "the removal",
+    });
+  });
+});
+
+describe("many changes at once", () => {
+  it("reach the others together, as they last were, and a change alone never comes back to its sender", async () => {
+    const { id, a, b } = await twoScreens();
+    await a.op(id, upsert(stamped(rect("x"))));
+    await eventually(() => heard(b).length === 1, { message: "the first, at once" });
+    assert.equal(heard(a).length, 0);
+
+    const changes = Array.from({ length: 40 }, (_, step) => stamped(rect("x", step), step + 2));
+    await Promise.all(changes.map((change) => a.op(id, upsert(change))));
+    const last = await eventually(() => heard(b).find((op) => op.upsert[0]?.version === 41), { message: "the last" });
+    assert.equal((last.upsert[0] as ShapeElement).x1, 39);
+    assert.ok(heard(b).length < 41, `${heard(b).length} messages for 41 changes`);
+    assert.equal(heard(a).length, 0);
+  });
+});
+
+describe("what removed elements take in memory", () => {
+  it("is still counted after a version is restored", async () => {
+    const { id, a } = await twoScreens();
+    const list = notes(200_000);
+    await a.op(id, upsert(...list));
+    await a.op(id, remove(...list.map((note) => note.id)));
+    await replaceElements(id, []);
+    const session = getSession(id)!;
+    const kept = [...session.tombstones.values()].flatMap(({ element }) => (element ? [elementBytes(element)] : []));
+    assert.ok(kept.length > 0);
+    assert.equal(
+      session.buriedBytes,
+      kept.reduce((sum, bytes) => sum + bytes, 0),
+    );
+  });
+});
+
+describe("a change that brings an element back", () => {
+  it("tells its sender what others had changed on it, which a browser that joined since can't know", async () => {
+    const { id, a, b } = await twoScreens();
+    await a.op(id, upsert(stamped(rect("x"))));
+    const recolored = { ...stamped(rect("x"), 3), stroke: "#ff0000", stamps: { shape: [1, 0], index: [1, 0] } };
+    await a.op(id, { upsert: [recolored], remove: [] });
+    await a.op(id, { upsert: [], remove: [{ id: "x", version: 4, versionNonce: 0 }] });
+    const moved = { ...stamped(rect("x", 50), 5), stamps: { stroke: [1, 0], index: [1, 0] } };
+    const { cleaned } = await b.op(id, { upsert: [moved], remove: [] });
+    assert.deepEqual([(cleaned![0] as ShapeElement).x1, (cleaned![0] as ShapeElement).stroke], [50, "#ff0000"]);
+  });
+});
 
 describe("joining and leaving in quick succession", () => {
   it("leaves the socket in the last board it joined only, and nothing of the first reaches it", async () => {

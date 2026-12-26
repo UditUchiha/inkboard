@@ -127,7 +127,7 @@ export function createElement(
 }
 
 export function createImage(imageId: string, { x, y }: XY, { width, height }: Size): ImageElement {
-  return { id: newId(), type: "image", imageId, x1: x, y1: y, x2: x + width, y2: y + height };
+  return { id: newId(), type: "image", imageId, x1: x, y1: y, x2: x + width, y2: y + height, alt: "" };
 }
 
 export function createNote({ x, y }: XY, style: Style): StickyElement {

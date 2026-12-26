@@ -2,6 +2,7 @@ import { getSession } from "./sessions.ts";
 import type { RealtimeSocket, SocketLimits } from "./types.ts";
 import { io, personOf, broadcastPresence } from "./hub.ts";
 import { cleanGuestName } from "./identity.ts";
+import { sendCursor } from "./outgoing.ts";
 import { announceClassroom } from "./modes.ts";
 
 // Who is where: pointers, views and following, presenting, and a guest's name.
@@ -16,9 +17,7 @@ export function registerPresence(socket: RealtimeSocket, limits: SocketLimits) {
     const y = payload?.y;
     const visible = isFinite(x) && isFinite(y);
     const laser = payload?.laser === true ? { laser: true as const } : {};
-    socket
-      .to(boardId)
-      .volatile.emit("cursor", visible ? { socketId: socket.id, x, y, ...laser } : { socketId: socket.id });
+    sendCursor(boardId, visible ? { socketId: socket.id, x, y, ...laser } : { socketId: socket.id });
   });
 
   socket.on("viewport", (payload) => {

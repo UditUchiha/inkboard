@@ -311,7 +311,7 @@ export interface ServerToClientEvents {
   "board:deleted": (message: BoardMessage) => void;
   // the board's id comes second, so older browsers, which expect just the list, still read it
   presence: (people: Peer[], board: BoardMessage) => void;
-  cursor: (message: CursorMessage) => void;
+  cursors: (moved: CursorMessage[]) => void;
   viewport: (message: ViewportMessage) => void;
   "viewport:request": (message: BoardMessage) => void;
   countdown: (message: CountdownMessage) => void;

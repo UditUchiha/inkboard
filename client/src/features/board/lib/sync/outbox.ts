@@ -1,10 +1,11 @@
-import { stampOf } from "@inkboard/shared/board-merge";
+import { compareStamps, stampOf } from "@inkboard/shared/board-merge";
 import { spliceOf, TEXT_FIELDS, textBefore, withoutBase } from "@inkboard/shared/text-merge";
 import type {
   Element as BoardElement,
   Effect,
   FieldGroup,
   Fields,
+  MaybeStamped,
   Splice,
   Stamp,
   TextBases,
@@ -12,7 +13,7 @@ import type {
 } from "@inkboard/shared/types";
 import { newId } from "../elements/elements";
 import { toOperation, toOperations } from "./store";
-import type { PendingChange, Typing } from "./store";
+import type { PendingChange } from "./store";
 
 export type { PendingChange };
 
@@ -60,7 +61,6 @@ export type SettleResult =
       outside: boolean;
       locked: boolean;
       sent?: Map<string, Stamp>;
-      typed?: Typing;
       next?: Piece;
     }
   | { kind: "retry"; delay: number; again: Effect; slow?: boolean }
@@ -96,6 +96,15 @@ function sinceUnsent(element: BoardElement, earlier: PendingChange | undefined):
 // Resent without knowing whether the server took it: sent without typing bases so it can't be merged twice.
 const blind = (element: BoardElement): BoardElement => (element.base ? withoutBase(element) : element);
 
+function blindChange(change: PendingChange): PendingChange {
+  if (!change.removal) return blind(change);
+  return change.before ? { removal: change.removal, before: blind(change.before) } : change;
+}
+
+// The changes to an element made here each have a higher version than the last.
+const isOlder = (queued: PendingChange, change: MaybeStamped): boolean =>
+  compareStamps(stampOf(queued.removal ?? queued), stampOf(change)) < 0;
+
 function typedIn(elements: readonly BoardElement[]): Map<string, Set<FieldGroup>> {
   const typed = new Map<string, Set<FieldGroup>>();
   for (const element of elements) {
@@ -125,6 +134,9 @@ export function createOutbox({ onChange = () => {}, random = Math.random }: Outb
   let board: string | null = null;
   let longest = 0; // the most points in a stroke queued since the last take
   let limited = 0; // how many replies in a row were "rate" (see MAX_RATE_DELAY_MS)
+  // queued over a change the server may never have had: their typing goes whole, as its base may not be on the board
+  const unsure = new Set<string>();
+  const crossedRestore = new Set<number>(); // sequence numbers of pieces in flight when a version was restored
 
   const busy = () => pending.size > 0 || inflight.size > 0 || awaitingSave.size > 0;
   const changed = () => {
@@ -146,6 +158,7 @@ export function createOutbox({ onChange = () => {}, random = Math.random }: Outb
   function takeAll() {
     const [first, ...rest] = toOperations(pending);
     pending.clear();
+    unsure.clear();
     longest = 0;
     const group = rest.length > 0 ? { id: newId(), total: rest.length + 1 } : null;
     const batch: Batch = { group, started: 0, sent: [], failed: false };
@@ -153,28 +166,45 @@ export function createOutbox({ onChange = () => {}, random = Math.random }: Outb
     return { first, rest, batch };
   }
 
+  function queue(element: BoardElement): BoardElement {
+    const { id } = element;
+    const change = unsure.has(id) ? blind(element) : sinceUnsent(element, pending.get(id));
+    pending.set(id, change);
+    return change;
+  }
+
+  function queueRemoval(removal: Effect["remove"][number]) {
+    const queued = pending.get(removal.id);
+    const before = queued?.removal ? queued.before : queued;
+    pending.set(removal.id, { removal, ...(before && { before }) });
+  }
+
   function fail(batch: Batch) {
     batch.failed = true;
     if (sending === batch) sending = null;
   }
 
-  // Queues `op` again except what a newer change superseded; when the server certainly hasn't taken it (`taken` false),
-  // changes queued meanwhile are rebased on it (see sinceUnsent).
+  // Queues `op` again except what a newer change superseded. Typing queued over it is rebased on it (see sinceUnsent)
+  // when the server certainly hasn't taken it (`taken` false), and goes whole when it may have.
   function restore(op: Effect, seq: number | undefined, taken: boolean): Effect {
     const again: Effect = { upsert: [], remove: [] };
     const current = (id: string) => seq === undefined || lastSent.get(id) === seq;
     for (const element of op.upsert) {
       if (!current(element.id)) continue;
-      const newer = pending.get(element.id);
-      if (!newer) {
-        const queued = taken ? blind(element) : element;
-        pending.set(element.id, queued);
-        again.upsert.push(queued);
-      } else if (!newer.removal && !taken) pending.set(element.id, sinceUnsent(newer, element));
+      if (taken) unsure.add(element.id);
+      const queued = pending.get(element.id);
+      if (!queued || isOlder(queued, element)) {
+        again.upsert.push(queue(element));
+        continue;
+      }
+      const newer = queued.removal ? (queued.before ?? element) : queued;
+      const change = unsure.has(element.id) ? blind(newer) : newer === element ? newer : sinceUnsent(newer, element);
+      pending.set(element.id, queued.removal ? { removal: queued.removal, before: change } : change);
     }
     for (const removal of op.remove) {
-      if (current(removal.id) && !pending.has(removal.id)) {
-        pending.set(removal.id, { removal });
+      const queued = pending.get(removal.id);
+      if (current(removal.id) && (!queued || isOlder(queued, removal))) {
+        queueRemoval(removal);
         again.remove.push(removal);
       }
     }
@@ -206,7 +236,7 @@ export function createOutbox({ onChange = () => {}, random = Math.random }: Outb
     const dropped = new Set(response.dropped);
     const restored = new Set(response.restored?.map((element) => element.id));
     const remember = (id: string, change: PendingChange, seq: number) => {
-      if ((awaitingSave.get(id)?.seq ?? 0) < seq) awaitingSave.set(id, { change, seq, revision });
+      if ((awaitingSave.get(id)?.seq ?? 0) <= seq) awaitingSave.set(id, { change, seq, revision });
     };
     for (const { op, seq } of batch.sent) {
       for (const element of op.upsert) {
@@ -223,6 +253,8 @@ export function createOutbox({ onChange = () => {}, random = Math.random }: Outb
     limited = 0;
     sending = null;
     pending.clear();
+    unsure.clear();
+    crossedRestore.clear();
     lastSent.clear();
     if (keepAccepted) {
       for (const [id, { seq }] of awaitingSave) lastSent.set(id, seq);
@@ -242,10 +274,10 @@ export function createOutbox({ onChange = () => {}, random = Math.random }: Outb
 
     add(op: Partial<Effect>) {
       for (const element of op.upsert ?? []) {
-        pending.set(element.id, sinceUnsent(element, pending.get(element.id)));
+        queue(element);
         longest = Math.max(longest, (element as { points?: unknown[] }).points?.length ?? 0);
       }
-      for (const removal of op.remove ?? []) pending.set(removal.id, { removal });
+      for (const removal of op.remove ?? []) queueRemoval(removal);
       changed();
     },
 
@@ -276,7 +308,11 @@ export function createOutbox({ onChange = () => {}, random = Math.random }: Outb
     // server's board).
     settle(seq: number, error: Error | null, response: AckReply | undefined): SettleResult {
       const entry = inflight.get(seq);
-      if (!entry) return { kind: "ignore" };
+      if (!entry) {
+        // it may have been taken in after the restore, which only the server's board can tell
+        const unknown = crossedRestore.delete(seq) && (error !== null || response?.ok === true);
+        return unknown ? { kind: "rejoin", again: { upsert: [], remove: [] } } : { kind: "ignore" };
+      }
       inflight.delete(seq);
       let result: SettleResult;
       const { batch } = entry;
@@ -292,10 +328,7 @@ export function createOutbox({ onChange = () => {}, random = Math.random }: Outb
           outside: response.outside === true,
           locked: response.locked === true,
         };
-        if (result.cleaned.length > 0) {
-          result.sent = sentStamps(batch);
-          result.typed = typedIn(batch.sent.flatMap(({ op }) => op.upsert));
-        }
+        if (result.cleaned.length > 0) result.sent = sentStamps(batch);
         const [op, ...rest] = entry.rest;
         if (op) result.next = start(op, rest, batch);
         else if (sending === batch && batch.sent.length === batch.group!.total) sending = null;
@@ -304,14 +337,18 @@ export function createOutbox({ onChange = () => {}, random = Math.random }: Outb
         const why = error || batch.failed ? "timeout" : (response!.reason as string);
         // No reply: it may have been taken in (unless the server had dropped its group already).
         const taken = Boolean(error) && !batch.failed;
+        const unanswered = [...batch.sent.map(({ op }) => op), entry.op, toOperation(pending)];
+        const typed = taken && typedIn(unanswered.flatMap(({ upsert }) => upsert)).size > 0;
         fail(batch);
         let delay = RETRY_DELAY_MS[why];
         if (why === "rate") {
           delay = Math.min(MAX_RATE_DELAY_MS, delay * 2 ** limited) * (0.5 + random() / 2);
           limited += 1;
         }
-        result = { kind: "retry", delay, again: requeue(entry, seq, taken) };
-        if (limited >= SLOW_AFTER) result.slow = true;
+        const again = requeue(entry, seq, taken);
+        // others' typing was kept off this screen until that reply (see typing), so it's fetched again
+        if (typed) result = { kind: "rejoin", again };
+        else result = { kind: "retry", delay, again, ...(limited >= SLOW_AFTER && { slow: true }) };
       } else if (response?.reason === "noSession") {
         fail(batch);
         result = { kind: "rejoin", again: requeue(entry, seq, false) };
@@ -326,13 +363,23 @@ export function createOutbox({ onChange = () => {}, random = Math.random }: Outb
     requeueSent() {
       for (const [seq, entry] of inflight) requeue(entry, seq, true);
       for (const [id, { change, seq }] of awaitingSave) {
-        if (lastSent.get(id) === seq && !pending.has(id)) pending.set(id, change);
+        if (lastSent.get(id) !== seq) continue;
+        // not saved yet, so a server that crashed no longer has it
+        unsure.add(id);
+        pending.set(id, blindChange(pending.get(id) ?? change));
       }
       inflight.clear();
       awaitingSave.clear();
+      crossedRestore.clear();
       savedThrough = 0;
       sending = null;
       changed();
+    },
+
+    restored() {
+      const crossed = [...crossedRestore, ...inflight.keys()];
+      reset();
+      for (const seq of crossed) crossedRestore.add(seq);
     },
 
     saved(revision: number) {
@@ -370,7 +417,7 @@ export function createOutbox({ onChange = () => {}, random = Math.random }: Outb
         });
       }
       for (const { rest } of inflight.values()) for (const op of rest) include(op);
-      for (const [id, change] of pending) queued.set(id, change);
+      for (const [id, change] of pending) queued.set(id, queued.has(id) ? blindChange(change) : change);
       return toOperation(queued);
     },
 
