@@ -323,7 +323,8 @@ export function useCanvasPointer({
       }
       case "text": {
         const hit = elementAt(store.getElements(), world.x, world.y, tolerance);
-        if (hit?.type === "text" && canChange(hit, allowed)) onEditText({ element: hit, isNew: false });
+        if (hit?.type === "text" && canChange(hit, allowed) && store.mayChange(hit.id))
+          onEditText({ element: hit, isNew: false });
         else onEditText({ element: createElement("text", world, activeStyle), isNew: true });
         return;
       }

@@ -61,6 +61,7 @@ export interface BoardCanvasProps {
   editingId?: string | undefined;
   onEditText: (edit: TextEdit) => void;
   spacePressed: boolean;
+  wheelPans?: boolean;
   onCursorMove: (point: XY | null) => void;
   onSizeChange?: (size: Size) => void;
   onPlaceComment?: (point: XY) => void;
@@ -88,6 +89,7 @@ export function BoardCanvas({
   editingId,
   onEditText,
   spacePressed,
+  wheelPans = true,
   onCursorMove,
   onSizeChange,
   onPlaceComment,
@@ -132,7 +134,7 @@ export function BoardCanvas({
     onFrameDrawn,
     onOutsideZone,
   });
-  useCanvasZoom(canvasRef, containerRef, latest, onViewportChange);
+  useCanvasZoom(canvasRef, containerRef, latest, onViewportChange, wheelPans);
 
   useEffect(() => {
     onSizeChange?.(size);

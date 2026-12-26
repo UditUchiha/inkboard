@@ -11,17 +11,20 @@ export function useCanvasZoom(
   containerRef: RefObject<HTMLDivElement | null>,
   latest: RefObject<{ viewport: Viewport }>,
   onViewportChange: (next: Viewport | ((current: Viewport) => Viewport)) => void,
+  wheelPans: boolean,
 ) {
-  // Trackpad pinch and Ctrl/Cmd + wheel zoom; plain wheel scrolls the board.
+  // Trackpad pinch and Ctrl/Cmd + wheel zoom; plain wheel scrolls the board, or the page around an embed.
   useEffect(() => {
     const canvas = canvasRef.current!;
     const onWheel = (event: WheelEvent) => {
+      const zooms = event.ctrlKey || event.metaKey;
+      if (!zooms && !wheelPans) return;
       event.preventDefault();
       const rect = canvas.getBoundingClientRect();
       const sx = event.clientX - rect.left;
       const sy = event.clientY - rect.top;
       const unit = event.deltaMode === 1 ? 16 : 1;
-      if (event.ctrlKey || event.metaKey) {
+      if (zooms) {
         const factor = Math.exp(-event.deltaY * unit * 0.0025);
         onViewportChange((vp) => zoomAround(vp, vp.zoom * factor, sx, sy));
       } else {
@@ -45,7 +48,7 @@ export function useCanvasZoom(
       canvas.removeEventListener("wheel", onWheel);
       page.removeEventListener("wheel", onPageWheel);
     };
-  }, [canvasRef, containerRef, onViewportChange]);
+  }, [canvasRef, containerRef, onViewportChange, wheelPans]);
 
   // touch-action stops browser pinch for fingers (see .board-page in index.css); Safari's gesture events are cancelled
   // here, and a Mac trackpad pinch zooms the board about the pointer. Only on this page: the others stay zoomable.
