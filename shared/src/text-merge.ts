@@ -21,36 +21,45 @@ const DIFF_BUDGET = 100_000;
 // Myers' diff: as few letters added and removed as can be, in order, none touching another. Null past DIFF_BUDGET.
 export function diffText(from: string, to: string): Hunk[] | null {
   const [prefix, suffix] = sameEnds(from, to);
-  const a = from.slice(prefix, from.length - suffix);
-  const b = to.slice(prefix, to.length - suffix);
-  if (a.length === 0 && b.length === 0) return [];
-  if (a.length === 0 || b.length === 0) return [[prefix, prefix + a.length, b]];
-  const edits = shortestEdit(a, b);
+  const removed = from.slice(prefix, from.length - suffix);
+  const added = to.slice(prefix, to.length - suffix);
+  if (removed.length === 0 && added.length === 0) return [];
+  if (removed.length === 0 || added.length === 0) return [[prefix, prefix + removed.length, added]];
+  // whole characters: half an emoji merged with half of another is neither
+  const a = Array.from(removed);
+  const edits = shortestEdit(a, Array.from(added));
   if (!edits) return null;
+  const places = [prefix];
+  for (const letter of a) places.push(places.at(-1)! + letter.length);
   const hunks: Hunk[] = [];
   for (const [at, inserted] of edits) {
     const last = hunks.at(-1);
-    if (last && last[1] === prefix + at) {
-      if (inserted === null) last[1] += 1;
+    if (last && last[1] === places[at]) {
+      if (inserted === null) last[1] = places[at + 1];
       else last[2] += inserted;
-    } else hunks.push(inserted === null ? [prefix + at, prefix + at + 1, ""] : [prefix + at, prefix + at, inserted]);
+    } else hunks.push(inserted === null ? [places[at], places[at + 1], ""] : [places[at], places[at], inserted]);
   }
   return hunks;
 }
+
+// whether `at` falls between the two halves of a character outside the basic plane, such as an emoji
+const splitsCharacter = (text: string, at: number): boolean => (text.codePointAt(at - 1) ?? 0) > 0xffff;
 
 function sameEnds(a: string, b: string): [prefix: number, suffix: number] {
   const shorter = Math.min(a.length, b.length);
   let prefix = 0;
   while (prefix < shorter && a.charCodeAt(prefix) === b.charCodeAt(prefix)) prefix += 1;
+  if (splitsCharacter(a, prefix) || splitsCharacter(b, prefix)) prefix -= 1;
   let suffix = 0;
   while (suffix < shorter - prefix && a.charCodeAt(a.length - 1 - suffix) === b.charCodeAt(b.length - 1 - suffix))
     suffix += 1;
+  if (splitsCharacter(a, a.length - suffix) || splitsCharacter(b, b.length - suffix)) suffix -= 1;
   return [prefix, suffix];
 }
 
 // Myers' O((N+M)D): [where in `a`, the letter put there] for an insert, [where in `a`, null] for a delete; keeps each
 // round's reach (only the diagonals it touched) to trace the path back
-function shortestEdit(a: string, b: string): [at: number, inserted: string | null][] | null {
+function shortestEdit(a: string[], b: string[]): [at: number, inserted: string | null][] | null {
   const n = a.length;
   const m = b.length;
   const offset = n + m + 1;
@@ -66,7 +75,7 @@ function shortestEdit(a: string, b: string): [at: number, inserted: string | nul
           : reach[offset + k - 1] + 1;
       let y = x - k;
       const start = x;
-      while (x < n && y < m && a.charCodeAt(x) === b.charCodeAt(y)) {
+      while (x < n && y < m && a[x] === b[y]) {
         x += 1;
         y += 1;
       }
@@ -79,7 +88,7 @@ function shortestEdit(a: string, b: string): [at: number, inserted: string | nul
   return null; // not reached: round n + m always gets there
 }
 
-function traceBack(rounds: Int32Array[], n: number, m: number, b: string): [number, string | null][] {
+function traceBack(rounds: Int32Array[], n: number, m: number, b: string[]): [number, string | null][] {
   const edits: [number, string | null][] = [];
   let x = n;
   let y = m;

@@ -126,16 +126,21 @@ const CONNECTOR_DEFAULTS: { text: string; route: Route; font: Font } = {
   font: DEFAULTS.font,
 };
 const ARROW_DEFAULTS = { ...CONNECTOR_DEFAULTS, startHead: false };
+const IMAGE_DEFAULTS = { alt: "" };
+const DEFAULTS_BY_TYPE: Partial<Record<Element["type"], Record<string, string | boolean>>> = {
+  arrow: ARROW_DEFAULTS,
+  line: CONNECTOR_DEFAULTS,
+  image: IMAGE_DEFAULTS,
+};
 
 // version 0, older than any edit, so whatever anyone actually set wins over it
 const UNSET = { version: 0, versionNonce: 0 };
 
-// Lines and arrows saved before they had every field get defaults, stamped as never set. A copy lacking a group has no
-// say in a merge (see mergeElement), so without this undoing a label on an old arrow couldn't be said and the label
-// would stay.
+// Lines, arrows and pictures without every field get defaults, stamped as never set. A copy lacking a group has no say
+// in a merge (see mergeElement), so without this undoing a label on an old arrow, or a picture's first description,
+// couldn't be said and it would stay.
 export function withDefaults(element: Element): Element {
-  const defaults: Record<string, string | boolean> | null =
-    element?.type === "arrow" ? ARROW_DEFAULTS : element?.type === "line" ? CONNECTOR_DEFAULTS : null;
+  const defaults = DEFAULTS_BY_TYPE[element?.type];
   if (!defaults) return element;
   const missing = Object.keys(defaults).filter((field) => !(field in element));
   if (missing.length === 0) return element;
@@ -143,7 +148,7 @@ export function withDefaults(element: Element): Element {
   const filled: Fields = { ...element };
   for (const field of missing) {
     filled[field] = defaults[field];
-    if (stamps) stamps[field as FieldGroup] = UNSET;
+    if (stamps) stamps[field === "alt" ? "text" : (field as FieldGroup)] = UNSET;
   }
   return stamps ? withStamps(filled, stamps) : (filled as Element);
 }

@@ -8,6 +8,7 @@ import { acquireSession, closeSession, discardSession, getSession, removedStamps
 import { settleSuggestions } from "./suggestions.ts";
 import { io, handleDeparture, broadcastPresence, socketsIn } from "./hub.ts";
 import { holdGroup } from "./held-groups.ts";
+import { dropChanges } from "./outgoing.ts";
 import { roleFor, effectiveRole, classroomOf } from "./modes.ts";
 import { announceSettled } from "./suggestion-events.ts";
 
@@ -88,6 +89,7 @@ export async function replaceElements(boardId: string, snapshot: Element[], acto
   // always through the open board, so someone opening it right now can't put the old one back
   const session = await acquireSession(boardId);
   const elements = resetSession(session, snapshot);
+  dropChanges(boardId);
   io?.to(boardId).emit("board:reset", {
     boardId,
     elements,

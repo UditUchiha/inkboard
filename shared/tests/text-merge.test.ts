@@ -134,3 +134,19 @@ describe("what a text was", () => {
     assert.deepEqual(withoutBase({ ...note, base: { text: [0, 0, ""] } }), note);
   });
 });
+
+describe("characters made of two halves", () => {
+  it("are merged whole, never half of one emoji with half of another", () => {
+    assert.equal(mergeText("😀", "😁", "😂"), "😁😂");
+    assert.equal(mergeText("😀", "", "😁😀"), "😁");
+    assert.equal(mergeText("a😀b", "a😁b!", "ha😀b"), "ha😁b!");
+    assert.deepEqual(spliceOf("😀", "😁"), [0, 0, "😀"]);
+    const next = random(3);
+    const text = () =>
+      Array.from({ length: Math.floor(next() * 8) }, () => ["😀", "😁", "a", "🚀"][Math.floor(next() * 4)]).join("");
+    for (let round = 0; round < 2000; round += 1) {
+      const [base, ours, theirs] = [text(), text(), text()];
+      assert.doesNotMatch(mergeText(base, ours, theirs)!, /\p{Surrogate}/u, JSON.stringify([base, ours, theirs]));
+    }
+  });
+});

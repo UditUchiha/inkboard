@@ -32,6 +32,18 @@ export function compareOrder(a: Pick<Element, "id" | "index">, b: Pick<Element, 
   return a.id < b.id ? -1 : 1;
 }
 
+// Where `element` itself is in `elements`, by halves as a board is kept in order.
+export function placeOf(elements: readonly Element[], element: Element): number {
+  let from = 0;
+  let to = elements.length;
+  while (from < to) {
+    const middle = (from + to) >> 1;
+    if (compareOrder(elements[middle], element) < 0) from = middle + 1;
+    else to = middle;
+  }
+  return elements[from] === element ? from : elements.indexOf(element);
+}
+
 export const topKey = (elements: readonly Pick<Element, "index">[]): string | null =>
   elements.length > 0 ? keyOf(elements.at(-1)!) || null : null;
 

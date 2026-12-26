@@ -692,8 +692,56 @@ describe("typing into a text someone else is typing into", () => {
     store.applyRemote({ upsert: [{ ...current, text: "Hey, hello", version: 9, versionNonce: 0 }] }, typing);
     assert.equal(textOf(store), "hello world", "what was just typed doesn't disappear");
     const merged = { ...current, text: "Hey, hello world", version: 10, versionNonce: 3 };
-    store.reconcile({ cleaned: [merged], sent: new Map(), typed: typing });
+    store.reconcile({ cleaned: [merged], sent: new Map() });
     assert.equal(textOf(store), "Hey, hello world");
+    store.reconcile({ cleaned: [{ ...merged, text: "older", version: 9 }], sent: new Map() });
+    assert.equal(textOf(store), "Hey, hello world", "but not over something newer");
+  });
+
+  it("brings back a note removed here when the server's merged copy outranks that, as it does for everyone", () => {
+    const { store, current } = typedHere("hello world");
+    store.apply({ remove: ["n"] });
+    store.reconcile({ cleaned: [{ ...current, text: "Hey, hello world", version: 9, versionNonce: 0 }] });
+    assert.equal(textOf(store), "Hey, hello world");
+  });
+});
+
+describe("a picture's description", () => {
+  it("can be undone when it was the first", () => {
+    const store = createBoardStore();
+    store.load([stamped({ ...createImage("a".repeat(32), { x: 0, y: 0 }, { width: 10, height: 10 }), id: "p" }, 1)]);
+    const picture = store.getElement("p")!;
+    store.commit({ undo: { upsert: [picture] }, redo: { upsert: [{ ...picture, alt: "A cat" } as Element] } });
+    store.undo();
+    assert.equal((store.getElement("p") as { alt?: string }).alt, "");
+  });
+});
+
+describe("elements the server put back", () => {
+  it("come back once, as the board has them, when they were moved and then removed here", () => {
+    const store = createBoardStore();
+    const locked = stamped(rect("a"), 1);
+    store.load([locked]);
+    store.apply({ upsert: [{ ...store.getElement("a")!, x1: 5 } as Element] });
+    const sent = new Map([["a", { version: 2, versionNonce: store.getElement("a")!.versionNonce! }]]);
+    store.apply({ remove: ["a"] });
+    store.reconcile({ cleaned: [locked], restored: [locked], sent });
+    assert.deepEqual(
+      store.getElements().map((element) => [element.id, (element as ShapeElement).x1]),
+      [["a", 0]],
+    );
+  });
+
+  it("don't count as removed any more, so removing a lot later still works", () => {
+    const store = createBoardStore();
+    const long = (id: string) =>
+      stamped({ ...createNote({ x: 0, y: 0 }, {} as Style), id, text: "x".repeat(19_000) } as Element, 1);
+    const notes = Array.from({ length: 230 }, (_, index) => long(`n${index}`));
+    store.load(notes);
+    store.apply({ remove: ["n0"] });
+    store.reconcile({ restored: [notes[0]!] });
+    store.apply({ remove: notes.slice(1).map((note) => note.id) });
+    assert.deepEqual(ids(store), ["n0"]);
   });
 });
 

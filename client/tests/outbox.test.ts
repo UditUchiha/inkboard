@@ -5,7 +5,6 @@ import type { Effect, Element, Stamp } from "@inkboard/shared/types";
 import { createCursorStore } from "../src/features/board/lib/render/cursors.ts";
 import { createOutbox } from "../src/features/board/lib/sync/outbox.ts";
 import type { Piece } from "../src/features/board/lib/sync/outbox.ts";
-import type { Typing } from "../src/features/board/lib/sync/store.ts";
 
 interface SettleRetry {
   kind: "retry";
@@ -19,7 +18,6 @@ interface SettleOk {
   cleaned: Element[];
   dropped: string[];
   sent: Map<string, Stamp>;
-  typed?: Typing;
   next?: Piece;
 }
 
@@ -242,9 +240,48 @@ describe("outbox", () => {
   });
 });
 
+describe("outbox and removals", () => {
+  const removal = { id: "a", version: 3, versionNonce: 1 };
+
+  it("sends a change made just before a removal with it, as this screen remembers it", () => {
+    const outbox = createOutbox();
+    outbox.add({ upsert: [rect("a", 2)] });
+    outbox.add({ remove: [removal] });
+    const { op } = outbox.take()!;
+    assert.deepEqual([op.upsert.map(({ version }) => version), op.remove], [[2], [removal]]);
+    outbox.requeueSent();
+    assert.deepEqual(outbox.take()!.op, op, "and again after a dropped connection");
+  });
+});
+
+describe("outbox and a restored version", () => {
+  it("joins again once a change that was on its way is answered, however many restores there were", () => {
+    const outbox = createOutbox();
+    outbox.add({ upsert: [rect("a")] });
+    const [first] = [outbox.take()!];
+    outbox.add({ upsert: [rect("b")] });
+    const second = outbox.take()!;
+    outbox.restored();
+    outbox.restored();
+    assert.equal(outbox.busy(), false);
+    assert.equal(outbox.settle(first.seq, null, ok).kind, "rejoin");
+    assert.equal(outbox.settle(second.seq, null, { ok: false, reason: "invalid" }).kind, "ignore", "not taken in");
+  });
+});
+
 describe("outbox and changes sent in pieces", () => {
   const big = (id: string, version = 1) => ({ ...rect(id, version), text: "x".repeat(400_000) }) as unknown as Element;
   const removal = (id: string) => ({ id, version: 9, versionNonce: 1 });
+
+  it("keeps the newer of two changes when the connection drops with one sent and one waiting in a group", () => {
+    const outbox = createOutbox();
+    outbox.add({ upsert: [rect("c")] });
+    outbox.take();
+    outbox.add({ upsert: [big("a"), big("b"), big("c", 2)] });
+    outbox.take();
+    outbox.requeueSent();
+    assert.equal(outbox.unsent().upsert.find(({ id }) => id === "c")?.version, 2);
+  });
 
   it("sends nothing else while a change in pieces is going out, then what was made meanwhile", () => {
     const outbox = createOutbox();
@@ -343,9 +380,33 @@ describe("outbox and typing", () => {
     const outbox = createOutbox();
     outbox.add({ upsert: [typed("ab", "a")] });
     const piece = outbox.take()!;
-    const result = outbox.settle(piece.seq, new Error("timeout"), undefined) as SettleRetry;
+    const result = outbox.settle(piece.seq, new Error("timeout"), undefined) as unknown as SettleRetry;
     assert.equal("base" in result.again.upsert[0]!, false);
     assert.equal(outbox.typing().size, 0);
+  });
+
+  it("sends typing over a change that may be lost whole, whether it was typed before or after the drop", () => {
+    for (const before of [true, false]) {
+      const outbox = createOutbox();
+      outbox.add({ upsert: [typed("ab", "a")] });
+      outbox.take();
+      if (before) outbox.add({ upsert: [typed("abc", "ab", 3)] });
+      assert.equal(outbox.recoverable().upsert.length, 1);
+      assert.equal("base" in outbox.recoverable().upsert[0]!, false, "after a reload too");
+      outbox.requeueSent();
+      if (!before) outbox.add({ upsert: [typed("abc", "ab", 3)] });
+      const [sent] = outbox.take()!.op.upsert;
+      assert.equal((sent as { text?: string }).text, "abc");
+      assert.equal("base" in sent!, false, "the board may not have what it was typed over");
+    }
+  });
+
+  it("joins again when typing gets no reply, as others' typing was kept off this screen until then", () => {
+    const outbox = createOutbox();
+    outbox.add({ upsert: [typed("ab", "a")] });
+    assert.equal(outbox.settle(outbox.take()!.seq, new Error("timeout"), undefined).kind, "rejoin");
+    outbox.add({ upsert: [rect("a")] });
+    assert.equal(outbox.settle(outbox.take()!.seq, new Error("timeout"), undefined).kind, "retry", "nothing typed");
   });
 
   it("puts typing the server turned away under newer typing queued meanwhile", () => {
@@ -357,14 +418,6 @@ describe("outbox and typing", () => {
     const [sent] = outbox.take()!.op.upsert;
     assert.equal(baseOf(sent!), "a", "the server never had the first");
   });
-
-  it("says what the answered change typed into", () => {
-    const outbox = createOutbox();
-    outbox.add({ upsert: [typed("ab", "a")] });
-    const piece = outbox.take()!;
-    const result = outbox.settle(piece.seq, null, { ok: true, cleaned: [rect("n", 3)] }) as SettleOk;
-    assert.deepEqual([...result.typed!], [["n", new Set(["text"])]]);
-  });
 });
 
 describe("cursor store", () => {
@@ -372,13 +425,16 @@ describe("cursor store", () => {
     const cursors = createCursorStore();
     let calls = 0;
     cursors.subscribe(() => (calls += 1));
-    cursors.move("s1", { x: 1, y: 2 });
-    cursors.move("s2", { x: 3, y: 4 });
+    cursors.move([
+      { socketId: "s1", x: 1, y: 2 },
+      { socketId: "s2", x: 3, y: 4 },
+    ]);
+    assert.equal(calls, 1, "once for all that moved together");
     assert.deepEqual(Object.keys(cursors.getSnapshot()), ["s1", "s2"]);
-    cursors.move("s1", null);
+    cursors.move([{ socketId: "s1" }]);
     cursors.keepOnly(["s2"]);
-    cursors.move("gone", null);
-    assert.equal(calls, 3);
+    cursors.move([{ socketId: "gone" }]);
+    assert.equal(calls, 2);
     cursors.clear();
     assert.deepEqual(cursors.getSnapshot(), {});
   });

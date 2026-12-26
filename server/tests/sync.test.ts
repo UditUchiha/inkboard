@@ -6,7 +6,6 @@ import { applyOperation, groupStamps, withStamps } from "@inkboard/shared/board-
 import type {
   Countdown,
   CountdownMessage,
-  CursorMessage,
   OpMessage,
   OpReply,
   Peer,
@@ -710,26 +709,28 @@ describe("moving between boards", () => {
 });
 
 describe("cursors and views", () => {
+  const pointers = (client: TestClient) => client.of("cursors").flat();
+
   it("relay to others on the board and never to the sender", async () => {
     const { a, b } = await pair();
     a.socket.emit("cursor", { x: 10, y: 20 });
-    const cursor = (await eventually(() => b.of("cursor")[0], { message: "the cursor" }))!;
+    const cursor = await eventually(() => pointers(b)[0], { message: "the cursor" });
     assert.deepEqual({ x: cursor.x, y: cursor.y, socketId: cursor.socketId }, { x: 10, y: 20, socketId: a.socket.id });
 
     a.socket.emit("cursor", {}); // pointer left the canvas
-    await eventually(() => b.of("cursor").length === 2, { message: "the hide event" });
-    assert.equal((b.last("cursor") as CursorMessage).x, undefined);
-    assert.equal(a.of("cursor").length, 0);
+    await eventually(() => pointers(b).length === 2, { message: "the hide event" });
+    assert.equal(pointers(b).at(-1)!.x, undefined);
+    assert.equal(a.of("cursors").length, 0);
   });
 
   it("pass on a laser pointer only when it says so", async () => {
     const { a, b } = await pair();
     a.socket.emit("cursor", { x: 1, y: 2, laser: true });
-    await eventually(() => b.of("cursor").length === 1, { message: "the laser" });
+    await eventually(() => pointers(b).length === 1, { message: "the laser" });
     a.socket.emit("cursor", { x: 3, y: 4, laser: "yes" }); // cursors are volatile: one at a time, or one may drop
-    await eventually(() => b.of("cursor").length === 2, { message: "the plain cursor" });
+    await eventually(() => pointers(b).length === 2, { message: "the plain cursor" });
     assert.deepEqual(
-      b.of("cursor").map((cursor) => (cursor as CursorMessage).laser),
+      pointers(b).map((cursor) => cursor.laser),
       [true, undefined],
     );
   });

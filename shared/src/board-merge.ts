@@ -1,4 +1,4 @@
-import { compareOrder } from "./board-order.ts";
+import { compareOrder, placeOf } from "./board-order.ts";
 import { mergeText, TEXT_FIELDS, textBefore, withoutBase } from "./text-merge.ts";
 import type {
   CommitOptions,
@@ -263,7 +263,7 @@ class Overlay implements LiveElements {
 // `graves`: tombstones to set (null clears); `added`: ids new to the board. `index` is a Map of `elements` the caller
 // keeps current, which saves building one. `remember` (default true) keeps a removal of an element nobody has seen, so
 // it stays gone if it turns up late; the server turns it off, or anyone could fill its memory with removals of made-up
-// ids.
+// ids. One whose element comes in the same operation, as it was before, is kept either way.
 export function planOperation(
   elements: Element[],
   { upsert = [], remove = [] }: Operation,
@@ -279,6 +279,8 @@ export function planOperation(
   const buried = new Map<string, Element>();
   const hidden = new Map<string, Stamp>();
   const added = new Set<string>();
+  const was = new Map<string, Element>();
+  const brought = new Set(remove.length > 0 ? upsert.map((element) => element.id) : []);
 
   for (const entry of remove) {
     const removal = removalOf(entry);
@@ -286,12 +288,11 @@ export function planOperation(
     if (current) {
       const stamp = isStamped(removal) ? stampOf(removal) : { version: stampOf(current).version + 1, versionNonce: 0 };
       if (compareStamps(stamp, stampOf(current)) < 0) continue;
+      was.set(removal.id, current);
       live.delete(removal.id);
-      shown.delete(removal.id);
-      added.delete(removal.id);
       hidden.set(removal.id, stamp);
       graves.set(removal.id, { ...stamp, element: current });
-    } else if (isStamped(removal) && (remember || grave(removal.id))) {
+    } else if (isStamped(removal) && (remember || grave(removal.id) || brought.has(removal.id))) {
       const tombstone = grave(removal.id);
       const stamp = stampOf(removal);
       if (tombstone && compareStamps(stamp, tombstone) <= 0) continue;
@@ -306,12 +307,15 @@ export function planOperation(
     if (current) {
       const merged = mergeElement(current, change);
       if (merged === current) continue;
+      if (!added.has(element.id) && !was.has(element.id)) was.set(element.id, current);
       live.set(element.id, merged);
       shown.set(element.id, merged);
       continue;
     }
     const tombstone = grave(element.id);
-    const data = tombstone?.element ? mergeElement(tombstone.element, change) : element;
+    // merged typing is stamped past both texts, which could outrank a removal newer than either
+    const returns = !tombstone || compareStamps(stampOf(element), tombstone) >= 0;
+    const data = tombstone?.element ? mergeElement(tombstone.element, returns ? change : element) : element;
     if (!tombstone || compareStamps(stampOf(data), tombstone) >= 0) {
       live.set(element.id, data);
       shown.set(element.id, data);
@@ -324,7 +328,7 @@ export function planOperation(
     }
   }
 
-  return { elements, live, shown, buried, hidden, graves, added };
+  return { elements, was, live, shown, buried, hidden, graves, added };
 }
 
 // Includes changes to removed elements, so whoever brings one back brings back the same thing everywhere. Each goes
@@ -350,16 +354,21 @@ export function commitPlan(plan: Plan, tombstones: Tombstones, { limit = Infinit
     plan.live.settle?.();
     return { elements: plan.elements, dropped: [] };
   }
-  // what a plan changes is in `shown` and `hidden`, usually small, so the board is gone through once, looking only in
-  // those
-  const next: Element[] = [];
+  // each changed element is looked up by its place: going through a big board for every step of every drag is most of
+  // the server's work
+  let next = plan.elements.slice();
   let reorder = false;
-  for (const element of plan.elements) {
-    if (plan.hidden.has(element.id)) continue;
-    const now = plan.shown.get(element.id) ?? element;
-    if (now.index !== element.index) reorder = true;
-    next.push(now);
+  const gone = new Set<number>();
+  for (const [id, element] of plan.was) {
+    const place = placeOf(plan.elements, element);
+    if (plan.hidden.has(id)) {
+      gone.add(place);
+      continue;
+    }
+    next[place] = plan.shown.get(id)!;
+    if (next[place].index !== element.index) reorder = true;
   }
+  if (gone.size > 0) next = next.filter((_, place) => !gone.has(place));
   // new elements usually go on top, in order, so they're appended rather than the whole board sorted again
   const dropped: string[] = [];
   for (const id of plan.added) {

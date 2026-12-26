@@ -59,6 +59,18 @@ describe("what the owner locked", () => {
     assert.deepEqual(await op(guest, id, upsert(rect("later", 300))), { ok: true }, "drawn after the lock: theirs");
   });
 
+  it("comes back once to someone who moved and removed it in one go", async () => {
+    const { id, guest } = await lockedBoard();
+    const [panel] = (await board(guest, id)).elements.filter((element) => element.id === "panel");
+    const [version, versionNonce] = [panel!.version! + 1, 1];
+    const reply = await op(guest, id, {
+      upsert: [{ ...panel!, x1: 9, version, versionNonce }],
+      remove: [{ id: "panel", version: version + 1, versionNonce }],
+    });
+    assert.deepEqual([reply.locked, reply.restored?.map((element) => element.id)], [true, ["panel"]]);
+    assert.deepEqual(await places(guest, id), { panel: 0, box: 500 });
+  });
+
   it("stays the owner's and invited people's to change", async () => {
     const { owner, id, host } = await lockedBoard();
     const editor = await app.signUp("Editor");

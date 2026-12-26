@@ -10,7 +10,7 @@ import {
   MAX_TEXT_LENGTH,
   withDefaults,
 } from "@inkboard/shared/element-rules";
-import type { FrameElement, PenElement, Point, ShapeElement } from "@inkboard/shared/types";
+import type { FrameElement, ImageElement, PenElement, Point, ShapeElement } from "@inkboard/shared/types";
 import { eventually, rect, startServer, upsert } from "./helpers.ts";
 import type { ServerInstance } from "./helpers.ts";
 
@@ -46,6 +46,7 @@ const picture = (overrides: Record<string, unknown> = {}) => ({
   y1: 0,
   x2: 200,
   y2: 100,
+  alt: "",
   ...overrides,
 });
 // A line or arrow has a label, a route and a label font from the start, and an arrow a start head.
@@ -159,7 +160,7 @@ describe("element rules", () => {
     ]) {
       assert.equal("crop" in cleanElement(picture({ crop: bad }))!, false, JSON.stringify(bad));
     }
-    assert.equal("alt" in cleanElement(picture({ alt: 42 }))!, false);
+    assert.equal((cleanElement(picture({ alt: 42 })) as ImageElement).alt, "");
   });
 
   it("keeps the shapes a connector is attached to, and drops attachments that can't be", () => {

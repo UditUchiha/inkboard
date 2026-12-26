@@ -20,6 +20,7 @@ import type { Untrusted, RealtimeSocket, SocketLimits } from "./types.ts";
 import { personOf, handleDeparture, broadcastPresence } from "./hub.ts";
 import { holdGroup } from "./held-groups.ts";
 import { openOwner } from "./owner-room.ts";
+import { changesTaken } from "./take-operation.ts";
 import { watchOf, VISITORS_WARNING } from "./link-alerts.ts";
 import { roleFor, effectiveRole, classroomOf, privateModeFor, showsSuggestion } from "./modes.ts";
 import { watchLinkExpiry } from "./hooks.ts";
@@ -122,7 +123,8 @@ async function leaveBoard(socket: RealtimeSocket) {
 const JOINING_TOO_FAST = "You're opening boards too quickly. Wait a few seconds and try again.";
 
 export function registerJoinLeave(socket: RealtimeSocket, limits: SocketLimits) {
-  const inTurn = (task: () => Promise<void>) => turns(socket.id, task).catch((error: unknown) => console.error(error));
+  const inTurn = (task: () => Promise<void>) =>
+    turns(socket.id, () => changesTaken(socket).then(task)).catch((error: unknown) => console.error(error));
 
   socket.on("board:join", (payload, ack) => {
     if (limits.join()) return inTurn(() => joinBoard(socket, payload, ack));

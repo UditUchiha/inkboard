@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { compareOrder, inStackOrder, isOrderKey, keyToMove } from "../src/board-order.ts";
+import { compareOrder, inStackOrder, isOrderKey, keyToMove, placeOf } from "../src/board-order.ts";
 import type { Element, StackMove } from "../src/types.ts";
 
 const board = (...ids: string[]) => inStackOrder(ids.map((id) => ({ id }) as unknown as Element));
@@ -117,5 +117,17 @@ describe("moving an element in the stack", () => {
     ] as unknown as Element[];
     // A board with a key it couldn't have made is left alone rather than guessed at.
     assert.equal(keyToMove([{ id: "x", index: long } as unknown as Element, ...elements], "a", "back"), null);
+  });
+});
+
+describe("finding an element's place", () => {
+  it("finds each one, also where keys are shared, and on a list that isn't in order", () => {
+    const elements = ["a0", "a1", "a1", "a1", "a5", "b00"].map((index, at) => ({ id: `e${at}`, index }) as Element);
+    for (const list of [elements, [...elements].reverse()]) {
+      assert.deepEqual(
+        list.map((element) => placeOf(list, element)),
+        list.map((_, at) => at),
+      );
+    }
   });
 });
