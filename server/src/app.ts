@@ -21,7 +21,8 @@ const defaultClientDist = fileURLToPath(new URL("../../client/dist", import.meta
 // whose health check fails, and a restart doesn't fix a database blip. `database` and `status` still say what's wrong.
 function health(req: Request, res: Response) {
   const database = mongoose.connection.readyState === 1 ? "connected" : "disconnected";
-  res.set("Cache-Control", "no-store").json({
+  // a site that embeds a board asks this first, to wake a sleeping server; helmet's same-origin rule would fail that
+  res.set({ "Cache-Control": "no-store", "Cross-Origin-Resource-Policy": "cross-origin" }).json({
     status: database === "connected" ? "ok" : "degraded",
     database,
     uptime: Math.round(process.uptime()),

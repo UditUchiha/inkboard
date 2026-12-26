@@ -62,5 +62,12 @@ describe("an embedded board", () => {
     await eventually(() => embed.last("board:role")?.role === "viewer", { message: "the embed goes back to viewing" });
     assert.equal((await embed.op(boardId, upsert(rect("later")))).readOnly, true);
   });
+
+  it("lets a page on another site ask whether the server is awake, and read nothing else that way", async () => {
+    const policy = async (path: string) =>
+      (await fetch(`${app.url}${path}`)).headers.get("cross-origin-resource-policy");
+    assert.equal(await policy("/health"), "cross-origin");
+    assert.equal(await policy("/api/boards"), "same-origin");
+  });
 });
 // That an embed's page can be framed by other sites is checked with the built app (auth-security.test.ts).
