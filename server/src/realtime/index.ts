@@ -30,6 +30,7 @@ export {
   closeBoard,
   disconnectUser,
   emitToSignedIn,
+  lockElements,
   notifyMetaChanged,
   notifyUser,
   refreshUser,

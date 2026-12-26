@@ -23,6 +23,10 @@ const boardSchema = new mongoose.Schema(
     linkReplay: { type: Boolean, default: false },
     // on an edit link, embeds on other sites may draw too; off, every embed only views (see roleFor)
     linkEmbedDraw: { type: Boolean, default: false },
+    // ids of what the owner locked: people with an edit link can't change or remove those (see take-operation.ts);
+    // `linkLocked` is how many there are
+    lockedIds: { type: [String], default: [], select: false },
+    linkLocked: { type: Number, default: 0 },
     elements: { type: [Mixed], default: [] },
     // { id, version, versionNonce, at }; only needed when the board is opened for editing (see realtime/sessions.ts)
     removed: { type: [Mixed], default: [], select: false },

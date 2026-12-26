@@ -76,6 +76,7 @@ export interface Session {
   countdown: CountdownState | null;
   privateMode: PrivateModeState | null;
   classroom: ClassroomState | null;
+  locked: Set<string>; // what people with an edit link can't change; written by lockElements (hooks.ts), never here
 }
 
 type SavedRemoval = Stamp & { id: string; at: number };
@@ -103,7 +104,7 @@ export function acquireSession(boardId: string): Promise<Session> {
   let pending = opening.get(boardId);
   if (!pending) {
     pending = Board.findById(boardId)
-      .select("elements removed suggestions owner countdown voting privateMode classroom")
+      .select("elements removed suggestions owner countdown voting privateMode classroom lockedIds")
       .lean()
       .then((saved) =>
         openSession(boardId, saved?.elements ?? [], saved?.removed, saved?.owner, saved?.suggestions, saved ?? {}),
@@ -240,7 +241,14 @@ function openSession(
     voting = null,
     privateMode = null,
     classroom = null,
-  }: { countdown?: unknown; voting?: unknown; privateMode?: unknown; classroom?: unknown } = {},
+    lockedIds = [],
+  }: {
+    countdown?: unknown;
+    voting?: unknown;
+    privateMode?: unknown;
+    classroom?: unknown;
+    lockedIds?: string[] | null;
+  } = {},
 ): Session {
   // boards saved before elements had stack places or every field of their kind get them now (see withDefaults)
   const ordered = inStackOrder(elements.map(withDefaults));
@@ -272,6 +280,7 @@ function openSession(
     countdown: readCountdown(countdown),
     privateMode: readPrivateMode(privateMode),
     classroom: readClassroom(classroom),
+    locked: new Set(lockedIds),
   };
   measure(session);
   // suggestions the board overtook while closed (or that are too old) go now, before anyone sees them

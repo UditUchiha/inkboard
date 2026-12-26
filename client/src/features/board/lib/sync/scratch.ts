@@ -208,6 +208,7 @@ export function useScratchBoard(draft?: ScratchDraft) {
       linkExpiresAt: null,
       linkReplay: false,
       linkEmbedDraw: false,
+      linkLocked: 0,
       createdAt: CREATED_AT,
       updatedAt: CREATED_AT,
     };
