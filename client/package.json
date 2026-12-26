@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "test": "node --import ./tests/setup.js --test",
     "coverage": "node --import ./tests/setup.js --test --experimental-test-coverage --test-coverage-exclude=\"**/tests/**\"",
-    "test:e2e": "node --test e2e/two-browsers.e2e.ts",
+    "test:e2e": "node --test --test-concurrency=1 \"e2e/*.e2e.ts\"",
     "typecheck": "tsc -p . && tsc -p tsconfig.node.json && tsc -p tests && tsc -p e2e"
   },
   "dependencies": {

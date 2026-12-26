@@ -12,6 +12,7 @@ import type { HeldPointer, Rect, Viewport, XY } from "../lib/elements/geometry";
 import { recognizeStroke } from "../lib/elements/recognize";
 import { idsInside } from "../lib/elements/selection";
 import type { SelectedIds } from "../lib/elements/selection";
+import { bubbleParts } from "../lib/elements/speechBubble";
 import type { BoardStore } from "../lib/sync/store";
 import { NO_HINT } from "./useCanvasHints";
 import type { Hint } from "./useCanvasHints";
@@ -124,6 +125,7 @@ export function useGestureLifecycle({
     const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / radius));
     const hits = new Map<string, BoardElement>();
     for (const element of resolveConnectors(store.getElements())) {
+      if (!store.mayChange(element.id)) continue;
       for (let i = 0; i <= steps; i += 1) {
         const x = from.x + ((to.x - from.x) * i) / steps;
         const y = from.y + ((to.y - from.y) * i) / steps;
@@ -142,6 +144,10 @@ export function useGestureLifecycle({
       for (const inside of frameContents(store.getElements(), frame)) {
         if (!hits.has(inside.id)) hits.set(inside.id, g.released.get(inside.id) ?? inside);
       }
+    }
+    for (const part of [...hits.keys()].flatMap(bubbleParts)) {
+      const element = store.getElement(part);
+      if (element && !hits.has(part)) hits.set(part, element);
     }
     for (const [id, element] of hits) g.erased.set(id, element);
     // Connectors attached to what's erased stay where they're drawn (the store lets go of them).

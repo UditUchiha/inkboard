@@ -21,6 +21,10 @@ const BROWSER_COLORS: Record<Theme, string> = { light: "#f1f5f8", dark: "#0f1c36
 const systemPrefersDark = () => window.matchMedia("(prefers-color-scheme: dark)").matches;
 
 function readPreference(): ThemePreference {
+  // An embed can be told the theme of the site around it.
+  const { pathname, search } = window.location;
+  const asked = pathname.startsWith("/embed/") && new URLSearchParams(search).get("theme");
+  if (asked === "light" || asked === "dark") return asked;
   try {
     const saved = localStorage.getItem(THEME_KEY);
     return saved === "light" || saved === "dark" ? saved : "system";

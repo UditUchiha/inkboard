@@ -1,0 +1,141 @@
+{
+  "type": "inkboard",
+  "version": 1,
+  "title": "Manga page",
+  "exportedAt": "2026-12-25T00:00:00.000Z",
+  "elements": [
+    {
+      "id": "panel-1",
+      "type": "frame",
+      "x1": 0,
+      "y1": 0,
+      "x2": 520,
+      "y2": 310,
+      "name": "Someone just broke production"
+    },
+    {
+      "id": "panel-2",
+      "type": "frame",
+      "x1": 540,
+      "y1": 0,
+      "x2": 840,
+      "y2": 310,
+      "name": "Your face at 3 in the morning"
+    },
+    {
+      "id": "panel-3",
+      "type": "frame",
+      "x1": 860,
+      "y1": 0,
+      "x2": 1200,
+      "y2": 390,
+      "name": "The bug you couldn't find"
+    },
+    {
+      "id": "panel-4",
+      "type": "frame",
+      "x1": 0,
+      "y1": 354,
+      "x2": 340,
+      "y2": 700,
+      "name": "Your pet at work"
+    },
+    {
+      "id": "panel-5",
+      "type": "frame",
+      "x1": 360,
+      "y1": 354,
+      "x2": 840,
+      "y2": 700,
+      "name": "A drone delivering something strange"
+    },
+    {
+      "id": "panel-6",
+      "type": "frame",
+      "x1": 860,
+      "y1": 434,
+      "x2": 1200,
+      "y2": 700,
+      "name": "The last panel. How does it end?"
+    },
+    {
+      "id": "border-1",
+      "type": "rectangle",
+      "seed": 1,
+      "x1": 0,
+      "y1": 0,
+      "x2": 520,
+      "y2": 310,
+      "stroke": "#16213a",
+      "fill": null,
+      "strokeWidth": 4.5,
+      "sketchy": false
+    },
+    {
+      "id": "border-2",
+      "type": "rectangle",
+      "seed": 2,
+      "x1": 540,
+      "y1": 0,
+      "x2": 840,
+      "y2": 310,
+      "stroke": "#16213a",
+      "fill": null,
+      "strokeWidth": 4.5,
+      "sketchy": false
+    },
+    {
+      "id": "border-3",
+      "type": "rectangle",
+      "seed": 3,
+      "x1": 860,
+      "y1": 0,
+      "x2": 1200,
+      "y2": 390,
+      "stroke": "#16213a",
+      "fill": null,
+      "strokeWidth": 4.5,
+      "sketchy": false
+    },
+    {
+      "id": "border-4",
+      "type": "rectangle",
+      "seed": 4,
+      "x1": 0,
+      "y1": 354,
+      "x2": 340,
+      "y2": 700,
+      "stroke": "#16213a",
+      "fill": null,
+      "strokeWidth": 4.5,
+      "sketchy": false
+    },
+    {
+      "id": "border-5",
+      "type": "rectangle",
+      "seed": 5,
+      "x1": 360,
+      "y1": 354,
+      "x2": 840,
+      "y2": 700,
+      "stroke": "#16213a",
+      "fill": null,
+      "strokeWidth": 4.5,
+      "sketchy": false
+    },
+    {
+      "id": "border-6",
+      "type": "rectangle",
+      "seed": 6,
+      "x1": 860,
+      "y1": 434,
+      "x2": 1200,
+      "y2": 700,
+      "stroke": "#16213a",
+      "fill": null,
+      "strokeWidth": 4.5,
+      "sketchy": false
+    }
+  ],
+  "images": {}
+}

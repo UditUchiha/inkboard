@@ -10,6 +10,9 @@
     } catch (error) {
       saved = null;
     }
+    // An embed can be told the theme of the site around it (see ThemeProvider).
+    var asked = location.pathname.indexOf("/embed/") === 0 && new URLSearchParams(location.search).get("theme");
+    if (asked === "light" || asked === "dark") saved = asked;
     var prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
     var theme = saved === "light" || saved === "dark" ? saved : prefersDark ? "dark" : "light";
     document.documentElement.dataset.theme = theme;

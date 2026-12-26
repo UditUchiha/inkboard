@@ -72,6 +72,8 @@ export type BoardStoreOptions = {
   release?: (elements: BoardElement[], ids: Set<string>) => ConnectorChange[];
   maxElements?: number;
   onFull?: (count: number) => void;
+  // On another site anyone can draw, so there people change only what they made themselves (see mayChange).
+  onlyOwn?: boolean;
   // When to show changes from others, which can come many times a frame (see onNextFrame).
   schedule?: (publish: () => void) => void;
 };
@@ -82,6 +84,7 @@ export type BoardStore = {
   historyMark(): HistoryStep | undefined;
   getElements(): BoardElement[];
   getElement(id: string): BoardElement | undefined;
+  mayChange(id: string): boolean;
   removedStamps(): RemovedStamp[];
   setBroadcaster(fn: Broadcaster): void;
   load(next: BoardElement[], removed?: unknown): void;
@@ -210,6 +213,7 @@ export function createBoardStore({
   release = () => [],
   maxElements = Infinity,
   onFull = () => {},
+  onlyOwn = false,
   schedule = (publish) => publish(),
 }: BoardStoreOptions = {}): BoardStore {
   let elements: BoardElement[] = [];
@@ -220,6 +224,7 @@ export function createBoardStore({
   // Stamped past this so an undo that revives an element wins over its removal on the server, even after the tombstone
   // is forgotten.
   let removedHere = new Map<string, number>();
+  const madeHere = new Set<string>();
   let undoStack: HistoryStep[] = [];
   let redoStack: HistoryStep[] = [];
   let snapshot: BoardSnapshot = { elements, canUndo: false, canRedo: false };
@@ -289,6 +294,7 @@ export function createBoardStore({
     for (const element of upsert) {
       const live = current.get(element.id);
       if (!live) {
+        madeHere.add(element.id);
         const tombstone = tombstones.get(element.id);
         let index = tombstone ? (element.index ?? tombstone.element?.index) : undefined;
         if (!isOrderKey(index)) index = keyAbove(top);
@@ -436,6 +442,7 @@ export function createBoardStore({
     historyMark: () => undoStack.at(-1),
     getElements: () => elements,
     getElement: (id) => byId().get(id),
+    mayChange: (id) => !onlyOwn || madeHere.has(id),
     removedStamps: () => [...tombstones].map(([id, { version, versionNonce }]) => ({ id, version, versionNonce })),
     setBroadcaster(fn) {
       broadcast = fn;
