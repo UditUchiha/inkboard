@@ -17,6 +17,7 @@ const REFUSED: Record<string, [status: number, message: string]> = {
   ownerFull: [403, "The board's owner has used up their space."],
   forbidden: [403, "You can only view this board."],
   outside: [403, "This board is in classroom mode: you can change only what's inside the frame you claimed."],
+  locked: [403, "The board's owner locked something in that change, so nothing was changed."],
 };
 
 function refuse(reply: OpReply): asserts reply is OpReply & { ok: true } {

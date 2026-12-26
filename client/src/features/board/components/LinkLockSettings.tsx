@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { KeyRound, Timer } from "lucide-react";
+import { KeyRound, Lock, Timer } from "lucide-react";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { toast } from "sonner";
@@ -17,6 +17,8 @@ const EXPIRY_CHOICES: [label: string, days: number | null][] = [
 
 const formatWhen = (date: Date) => date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
+const things = (count: number) => (count === 1 ? "1 thing" : `${count} things`);
+
 interface LinkLockSettingsProps {
   board: BoardMeta;
   onBoardChange: (updated: BoardMeta) => void;
@@ -32,13 +34,16 @@ export function LinkLockSettings({ board, onBoardChange }: LinkLockSettingsProps
   const expired = Boolean(expiresAt && expiresAt.getTime() <= now);
 
   // The password form or a toast shows why a save didn't go through.
-  async function save(lock: Parameters<typeof api.setLinkLock>[1], done: string) {
+  async function save(
+    lock: Parameters<typeof api.setLinkLock>[1],
+    done: string | ((updated: Pick<BoardMeta, "linkLocked">) => string),
+  ) {
     setSaving(true);
     setError("");
     try {
       const { board: updated } = await api.setLinkLock(board.id, lock);
       onBoardChange(updated);
-      toast.success(done);
+      toast.success(typeof done === "string" ? done : done(updated));
       return true;
     } catch (saveError) {
       if ("password" in lock) setError(errorMessage(saveError));
@@ -158,6 +163,46 @@ export function LinkLockSettings({ board, onBoardChange }: LinkLockSettingsProps
               : `Stops working ${formatWhen(expiresAt)}. People you invite keep access.`}
         </p>
       </div>
+
+      {board.linkAccess === "edit" && (
+        <div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="flex items-center gap-2 text-sm font-medium">
+              <Lock className="size-4 text-graphite" aria-hidden /> What&rsquo;s locked
+            </span>
+            <span className="flex gap-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={saving}
+                onClick={() =>
+                  save({ linkLocked: true }, ({ linkLocked }) =>
+                    linkLocked ? `Locked ${things(linkLocked)}` : "There's nothing on the board to lock yet",
+                  )
+                }
+              >
+                {board.linkLocked > 0 ? "Lock again" : "Lock what’s on the board now"}
+              </Button>
+              {board.linkLocked > 0 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={saving}
+                  className="text-danger"
+                  onClick={() => save({ linkLocked: false }, "Unlocked. People with the link can change everything.")}
+                >
+                  Unlock
+                </Button>
+              )}
+            </span>
+          </div>
+          <p className="mt-1 text-sm text-graphite">
+            {board.linkLocked > 0
+              ? `People with the link can't change or delete ${things(board.linkLocked)}. You and people you invite can. Lock again to add what's new.`
+              : "Stop people with the link changing or deleting what's there. They can still draw."}
+          </p>
+        </div>
+      )}
 
       <label className="flex items-start gap-2 text-sm">
         <input

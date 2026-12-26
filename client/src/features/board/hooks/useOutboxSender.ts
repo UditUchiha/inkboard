@@ -24,6 +24,8 @@ const REFUSED: Record<string, string> = {
 
 export const OUTSIDE_FRAME = "In classroom mode you can change only what's inside your frame, so that was put back.";
 
+const LOCKED = "The board's owner locked that, so it was put back.";
+
 interface OutboxSenderOptions {
   socket: AppSocket | null;
   boardId: string;
@@ -87,6 +89,7 @@ export function useOutboxSender({
         }
         // In classroom mode, what a student did outside their frame was left out (and put back here).
         if (result.outside) toast(OUTSIDE_FRAME, { id: OUTSIDE_FRAME });
+        else if (result.locked) toast(LOCKED, { id: LOCKED });
         else if (result.dropped.length > 0) {
           const count = result.dropped.length;
           toast.error(

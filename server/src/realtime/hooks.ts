@@ -101,6 +101,13 @@ export async function replaceElements(boardId: string, snapshot: Element[], acto
   return elements;
 }
 
+// Call once `ids` are saved. Always through the open board, so one being opened right now can't keep the older list.
+export async function lockElements(boardId: string, ids: string[]) {
+  const session = await acquireSession(boardId);
+  session.locked = new Set(ids);
+  if (!io?.sockets.adapter.rooms.has(boardId)) await closeSession(boardId);
+}
+
 // comments are shown only to signed-in people
 export function emitToSignedIn(boardId: string, event: "thread:upsert", payload: Thread): void;
 export function emitToSignedIn(boardId: string, event: "thread:delete", payload: ThreadRemoval): void;

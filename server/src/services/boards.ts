@@ -54,6 +54,7 @@ interface BoardMeta extends Access {
   collaborators: (Member | null)[];
   linkReplay?: boolean | null;
   linkEmbedDraw?: boolean | null;
+  linkLocked?: number | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -301,6 +302,7 @@ export function serializeMeta(board: BoardMeta, { redact = false }: { redact?: b
     linkExpiresAt: board.linkExpiresAt ?? null,
     linkReplay: board.linkReplay ?? false,
     linkEmbedDraw: board.linkEmbedDraw ?? false,
+    linkLocked: board.linkLocked ?? 0,
     createdAt: board.createdAt,
     updatedAt: board.updatedAt,
   };

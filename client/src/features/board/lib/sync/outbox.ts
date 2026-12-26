@@ -43,9 +43,11 @@ export type AckReply = {
   cleaned?: BoardElement[];
   // Ids of new elements it refused because the board is full (or, with `outside`, outside a student's frame).
   dropped?: string[];
-  // In classroom mode: elements a student removed outside their frame, as the board still has them.
+  // Elements someone removed that weren't theirs to remove, as the board still has them: outside a student's frame, or
+  // locked by the owner.
   restored?: BoardElement[];
   outside?: boolean;
+  locked?: boolean;
 };
 
 export type SettleResult =
@@ -56,6 +58,7 @@ export type SettleResult =
       dropped: string[];
       restored: BoardElement[];
       outside: boolean;
+      locked: boolean;
       sent?: Map<string, Stamp>;
       typed?: Typing;
       next?: Piece;
@@ -287,6 +290,7 @@ export function createOutbox({ onChange = () => {}, random = Math.random }: Outb
           dropped: response.dropped ?? [],
           restored: response.restored ?? [],
           outside: response.outside === true,
+          locked: response.locked === true,
         };
         if (result.cleaned.length > 0) {
           result.sent = sentStamps(batch);

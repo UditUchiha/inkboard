@@ -12,7 +12,7 @@ import { Notification } from "../models/notification.model.ts";
 import { Template } from "../models/template.model.ts";
 import { User } from "../models/user.model.ts";
 import { sanitizeElements } from "../realtime/operations.ts";
-import { closeBoard, notifyMetaChanged, syncAccess, watchLinkExpiry } from "../realtime/index.ts";
+import { closeBoard, lockElements, notifyMetaChanged, syncAccess, watchLinkExpiry } from "../realtime/index.ts";
 import {
   ACCESS_FIELDS,
   currentElements,
@@ -227,6 +227,7 @@ export async function setLinkAccess(
     expiresAt?: unknown;
     linkReplay?: unknown;
     linkEmbedDraw?: unknown;
+    linkLocked?: unknown;
   }>,
   res: Response,
 ) {
@@ -251,9 +252,13 @@ export async function setLinkAccess(
   if ("expiresAt" in body) board.linkExpiresAt = readLinkExpiry(body.expiresAt);
   if ("linkReplay" in body) board.linkReplay = body.linkReplay === true;
   if ("linkEmbedDraw" in body) board.linkEmbedDraw = body.linkEmbedDraw === true;
+  // true locks what is on the board now, and only that
+  const locked = body.linkLocked === true ? (await currentElements(board.id)).map((element) => element.id) : [];
+  if ("linkLocked" in body) board.set({ lockedIds: locked, linkLocked: locked.length });
   // sharing isn't editing, so it doesn't move the board up the dashboard
   await board.save({ timestamps: false });
 
+  if ("linkLocked" in body) await lockElements(board.id, locked);
   await syncAccess(board);
   watchLinkExpiry(board);
   res.json({ board: serializeMeta(board) } satisfies Api.BoardMetaReply);

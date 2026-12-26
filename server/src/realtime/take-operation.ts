@@ -1,5 +1,5 @@
 import type { OpMessage, OpRefusal, OpReply, PieceGroup } from "@inkboard/shared/socket";
-import type { Element, FrameElement } from "@inkboard/shared/types";
+import type { Element, FrameElement, Plan } from "@inkboard/shared/types";
 import { effectOf, planOperation } from "@inkboard/shared/board-merge";
 import { canEdit } from "../services/boards.ts";
 import type { Role } from "../services/boards.ts";
@@ -38,6 +38,8 @@ interface Sender {
   legacy?: boolean | undefined;
   // classroom mode: the student's frame (null: none); `whole` refuses the whole change if any of it is outside
   zone?: FrameElement | null | undefined;
+  // here by an edit link: what the owner locked isn't theirs to change
+  byLink?: boolean;
   whole?: boolean;
   broadcast: (message: OpMessage) => void;
   present: () => boolean;
@@ -59,6 +61,7 @@ function socketSender(socket: RealtimeSocket, confirmSaved: boolean): Sender {
       return session && zoneIn(session, personOf(socket).userId, socket.data.boardRole);
     })(),
     ...(socket.data.role === "contributor" && {
+      byLink: true,
       removed: (count: number, before: Element[]) => {
         const session = getSession(boardId);
         if (session && !session.classroom?.on) watchRemovals(session, count, before);
@@ -66,6 +69,11 @@ function socketSender(socket: RealtimeSocket, confirmSaved: boolean): Sender {
     }),
   };
 }
+
+const lockedIn = (plan: Pick<Plan, "shown" | "buried" | "hidden">, locked: ReadonlySet<string>) => ({
+  upsert: [...plan.shown.keys(), ...plan.buried.keys()].filter((id) => locked.has(id)),
+  remove: [...plan.hidden.keys()].filter((id) => locked.has(id)),
+});
 
 // `refresh`: a refusal for lack of space may first be checked against a newer figure; that lookup is the only wait,
 // after which the change is planned again from the board as it then is.
@@ -85,14 +93,22 @@ function takeOperation(
     index: session.index,
   });
   let plan = planOperation(session.elements, op, session.tombstones, { index: session.index, remember: false });
-  // classroom mode: what a student would change outside their frame is left out, and they're told
+  // what the sender may not change is left out, and they're told: in classroom mode what is outside a student's frame,
+  // and for people with an edit link what the owner locked
   const outside =
     sender.zone === undefined
-      ? null
+      ? { upsert: [], remove: [] }
       : outsideZone(plan, (id) => session.index.get(id) ?? session.tombstones.get(id)?.element, sender.zone);
-  if (outside && outside.upsert.length + outside.remove.length > 0) {
-    if (sender.whole) return reply({ ok: false, reason: "outside" });
-    const skipped = new Set([...outside.upsert, ...outside.remove]);
+  const locked = sender.byLink ? lockedIn(plan, session.locked) : { upsert: [], remove: [] };
+  const isOutside = outside.upsert.length + outside.remove.length > 0;
+  const isLocked = locked.upsert.length + locked.remove.length > 0;
+  const barred = {
+    upsert: new Set([...outside.upsert, ...locked.upsert]),
+    remove: new Set([...outside.remove, ...locked.remove]),
+  };
+  if (isOutside || isLocked) {
+    if (sender.whole) return reply({ ok: false, reason: isLocked ? "locked" : "outside" });
+    const skipped = new Set([...barred.upsert, ...barred.remove]);
     op = {
       ...op,
       upsert: op.upsert.filter((element) => !skipped.has(element.id)),
@@ -139,20 +155,21 @@ function takeOperation(
   const typed = mergedTyping(op.upsert, (id) => session.index.get(id));
   const merged = new Set(typed.map((element) => element.id));
   const cleaned = [...sanitized.changed.filter((element) => !merged.has(element.id)), ...typed];
-  for (const id of [...sanitized.refused, ...(outside?.upsert ?? [])]) {
+  for (const id of [...sanitized.refused, ...barred.upsert]) {
     const stored = session.index.get(id);
     if (stored) cleaned.push(stored);
     else dropped.add(id);
   }
-  // what a student removed outside their frame is still on the board
-  const restored = (outside?.remove ?? []).flatMap((id) => session.index.get(id) ?? []);
+  // what they removed but may not is still on the board
+  const restored = [...barred.remove].flatMap((id) => session.index.get(id) ?? []);
   reply({
     ok: true,
     ...(sender.confirmSaved && session.revision > session.savedRevision && { pendingRevision: session.revision }),
     ...(cleaned.length > 0 ? { cleaned } : {}),
     ...(dropped.size > 0 ? { dropped: [...dropped] } : {}),
     ...(restored.length > 0 ? { restored } : {}),
-    ...(outside && outside.upsert.length + outside.remove.length > 0 ? { outside: true as const } : {}),
+    ...(isOutside ? { outside: true as const } : {}),
+    ...(isLocked ? { locked: true as const } : {}),
   });
 }
 
@@ -172,6 +189,7 @@ export async function applyOperation(
     present: () => true,
     // classroom mode: a student's change is taken whole, inside their frame, or not at all
     zone: zoneIn(session, writer.userId, writer.role),
+    byLink: writer.role === "contributor",
     whole: true,
   };
   const reply = await new Promise<OpReply>((resolve) => takeOperation(sender, session, operation, resolve, true));

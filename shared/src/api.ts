@@ -88,6 +88,8 @@ export interface BoardMeta {
   linkReplay: boolean;
   /** Whether embeds on other sites may draw, on an edit link (otherwise an embed only views). */
   linkEmbedDraw: boolean;
+  /** How many elements the owner locked, so people with an edit link can't change them. */
+  linkLocked: number;
   createdAt: Date;
   updatedAt: Date;
 }

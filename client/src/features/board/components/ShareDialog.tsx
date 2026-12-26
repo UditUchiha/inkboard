@@ -295,8 +295,8 @@ export function ShareDialog({
           {linkAccess !== "restricted" && (
             <details className="mt-3 rounded-lg border border-rule px-3 py-2.5">
               <summary className="cursor-pointer rounded-sm text-sm font-semibold">
-                Password and expiration
-                {(board.linkPassword || board.linkExpiresAt) && (
+                Password, expiration and locking
+                {(board.linkPassword || board.linkExpiresAt || board.linkLocked > 0) && (
                   <span className="ml-2 text-xs font-medium text-signal">Set</span>
                 )}
               </summary>

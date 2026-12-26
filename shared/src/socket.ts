@@ -117,17 +117,18 @@ export type JoinReply =
 
 // `tooLarge` and `readOnly` are also set for older browsers, which look for them. "expired": the server stopped waiting
 // for the rest of a change sent in pieces; "ownerFull": the owner has no space left; "outside": classroom mode, a
-// change outside the student's frame.
+// change outside the student's frame; "locked": the owner locked something in it (the public API only).
 export interface OpRefusal {
   ok: false;
-  reason: "rate" | "noSession" | "invalid" | "tooLarge" | "forbidden" | "expired" | "ownerFull" | "outside";
+  reason: "rate" | "noSession" | "invalid" | "tooLarge" | "forbidden" | "expired" | "ownerFull" | "outside" | "locked";
   tooLarge?: true;
   readOnly?: true;
 }
 
 // `cleaned`: elements as the board stored them where that isn't how they were sent; `dropped`: ids of new elements it
 // refused. In classroom mode what a student changed outside their frame is left out (`outside`): those changes come
-// back in `cleaned`, new elements in `dropped`, removed ones in `restored`, as the board has them.
+// back in `cleaned`, new elements in `dropped`, removed ones in `restored`, as the board has them. What someone with an
+// edit link changed though the owner locked it comes back the same way (`locked`).
 export type OpReply =
   | {
       ok: true;
@@ -136,6 +137,7 @@ export type OpReply =
       dropped?: string[];
       restored?: Element[];
       outside?: true;
+      locked?: true;
     }
   | OpRefusal;
 
